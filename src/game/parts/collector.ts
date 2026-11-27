@@ -9,7 +9,7 @@ import {
 } from '../decor';
 import { formatChips, lang, t } from '../lang';
 import { Atm } from './atm';
-import { CENTER_X, CENTER_Y, GOAL_NOTE, GOAL_NOTE_ANGLE, NOTE, NOTE_ANGLE, SCREEN, VIEW_WIDTH } from '../layout';
+import { CENTER_X, CENTER_Y, GOAL_NOTE, GOAL_NOTE_ANGLE, NOTE, NOTE_ANGLE, SCREEN } from '../layout';
 import { CHIP_GOAL } from '../gameConfig';
 import { GOOD_LUCK_TIME } from '../lastChance';
 import { addText, fitTextWidth, GAME_OVER_DEPTH, GOLD_TEXT, LED_STYLE, POPUP_DEPTH, RED_TEXT } from '../theme';
@@ -22,6 +22,7 @@ import {
   type ScreenTone,
 } from '../screenText';
 import { lineHoldFor, TUTORIAL_LINE_HOLD, tutorialLineHold, tutorialLineRows, type TutorialLine } from '../tutorial';
+import { MAX_VIEW_WIDTH, offViewportChange, onViewportChange, view } from '../viewport';
 
 // Записка светится, когда долг можно отдать раньше: клик по ней или D.
 const NOTE_GLOW_MIN = 0.3; // свечение пульсирует: гаснет до такой яркости и разгорается снова
@@ -120,6 +121,9 @@ export class Collector {
   private sequenceKeepScreen = false;
   // Что делать по «ЗАНОВО» на экране смерти: кнопка показывается, только когда улучшать нечего (DONTLIKE п.7).
   private deathRestart: (() => void) | null = null;
+  // Живые шторки на всю ширину вида (вспышка взрыва, затемнения конца забега): reflow переставляет их
+  // при смене размера окна, чтобы по бокам не оставалось непокрытых полос и клики ловились по всей ширине.
+  private readonly viewShades = new Set<Phaser.GameObjects.Rectangle>();
 
   /**
    * pay — что делать, когда кликнули по банкомату (Enter сцена ловит сама);
@@ -145,7 +149,23 @@ export class Collector {
     scene.add.image(GOAL_NOTE.x, GOAL_NOTE.y, GOAL_NOTE_TEXTURE).setAngle(GOAL_NOTE_ANGLE);
 
     this.atm = new Atm(scene, pay);
+
+    onViewportChange(this.reflow);
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => offViewportChange(this.reflow));
   }
+
+  /** Шторка на всю ширину вида: шире MAX_VIEW_WIDTH не бывает, при смене размера окна её переставляет reflow. */
+  private addViewShade(color: number, alpha: number, depth: number): Phaser.GameObjects.Rectangle {
+    const shade = this.scene.add.rectangle(view().viewCenterX, CENTER_Y, MAX_VIEW_WIDTH, 640, color, alpha).setDepth(depth);
+    this.viewShades.add(shade);
+    return shade;
+  }
+
+  /** Ширина окна поменялась: шторки — на всю ширину текущего вида, по бокам не остаётся непокрытых полос. */
+  private readonly reflow = (): void => {
+    const metrics = view();
+    for (const shade of this.viewShades) shade.setPosition(metrics.viewCenterX, CENTER_Y).setSize(metrics.viewWidth, 640);
+  };
 
   /** Сменился долг — перерисовываем записку. Галочки «фишек хватает» больше нет (просьба автора, хоч. 4). */
   markNote(debt: number): void {
@@ -293,8 +313,16 @@ export class Collector {
 
   /** Автомат взрывается: белая вспышка на весь вид и огненные шары из экрана в разные стороны. */
   explode(): void {
-    const flash = this.scene.add.rectangle(CENTER_X, CENTER_Y, VIEW_WIDTH, 640, 0xffffff, 0.9).setDepth(POPUP_DEPTH + 1);
-    this.scene.tweens.add({ targets: flash, alpha: 0, duration: EXPLOSION_FLASH_TIME, onComplete: () => flash.destroy() });
+    const flash = this.addViewShade(0xffffff, 0.9, POPUP_DEPTH + 1);
+    this.scene.tweens.add({
+      targets: flash,
+      alpha: 0,
+      duration: EXPLOSION_FLASH_TIME,
+      onComplete: () => {
+        this.viewShades.delete(flash);
+        flash.destroy();
+      },
+    });
     for (let index = 0; index < EXPLOSION_BALLS; index++) {
       const radius = Phaser.Math.RND.between(14, 30);
       const color = Phaser.Math.RND.pick(EXPLOSION_COLORS);
@@ -655,9 +683,8 @@ export class Collector {
    *  title = null — экран смерти без KABOOM: так идёт обучение первой смерти, строки учат без мигающей надписи. */
   showDeath(restart: () => void, title: string | null): void {
     this.deathRestart = restart;
-    const shade = this.scene.add.rectangle(CENTER_X, CENTER_Y, VIEW_WIDTH, 640, 0x000000, 0.6); // на весь вид у автомата
+    const shade = this.addViewShade(0x000000, 0.6, GAME_OVER_DEPTH);
     shade.setInteractive(); // ловит клики, чтобы кнопки под затемнением не нажимались
-    for (const part of [shade]) part.setDepth(GAME_OVER_DEPTH);
     if (title) this.screenTitle(title, GAME_OVER_DEPTH);
   }
 
@@ -708,7 +735,7 @@ export class Collector {
     record: number,
     buttons: Button[],
   ): () => void {
-    const shade = this.scene.add.rectangle(CENTER_X, CENTER_Y, VIEW_WIDTH, 640, 0x000000, 0.6); // на весь вид у автомата
+    const shade = this.addViewShade(0x000000, 0.6, GAME_OVER_DEPTH);
     shade.setInteractive(); // ловит клики, чтобы кнопки под затемнением не нажимались
     const plate = this.endPlate(); // та же плита: итоги на полоске, кнопки ниже
     const scoreText = t('victoryScore', formatChips(earned), formatChips(record));
@@ -726,6 +753,7 @@ export class Collector {
     // «ДАЛЬШЕ» убирает экран: твин мигания останавливаем, иначе он остался бы висеть на уничтоженной надписи.
     return () => {
       this.scene.tweens.killTweensOf(titleParts);
+      this.viewShades.delete(shade); // убрали шторку из набора, иначе reflow дёрнёт уничтоженный объект
       for (const part of [...parts, ...titleParts]) part.destroy();
     };
   }

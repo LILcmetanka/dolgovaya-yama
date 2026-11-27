@@ -23,10 +23,11 @@ import { MACHINES, type MachineId } from '../machines';
 import { BLOOD_WIN, SPIDER_BITE } from '../evil';
 import { ITEMS, type ItemId } from '../items';
 import { formatChips, t, type TextKey } from '../lang';
-import { AMULET_SIZE, ITEM_SIZE, VIEW_CENTER_X, VIEW_WIDTH, WALL_PANEL, WALL_TV } from '../layout';
+import { AMULET_SIZE, ITEM_SIZE, VIEW_HEIGHT, WALL_PANEL, WALL_TV } from '../layout';
 import { hasAchievement } from '../progress';
 import { isPaying, isUnlocked, skullShare, symbolsUnlockedAt, SYMBOLS, TICKET_SCATTER, type SlotSymbol } from '../rules';
 import { addText, fitTextWidth, GREEN_TEXT, LAMP_GOLD, RED_TEXT } from '../theme';
+import { offViewportChange, onViewportChange, view, viewShift } from '../viewport';
 
 const TV_DIM_ALPHA = 0.35; // в покое на стекле тусклый «?»
 const TV_QUESTION_SIZE = 44; // его размер
@@ -236,6 +237,8 @@ export class WallScreen {
   private readonly glass: Phaser.GameObjects.Text; // «?» или «NEW» на стекле
   private readonly tabButtons: { box: Phaser.GameObjects.Rectangle; text: Phaser.GameObjects.Text }[] = [];
   private readonly overlay: Phaser.GameObjects.GameObject[] = []; // всё, что видно на большом экране, кроме содержимого вкладки
+  private readonly overlayHome = new Map<Phaser.GameObjects.GameObject, number>(); // где каждая часть стояла при постройке
+  private shade: Phaser.GameObjects.Rectangle | null = null; // затемнение под большим экраном — на весь вид
   private readonly dev: DevActions; // действия вкладки «ТЕСТ» — их делает сцена
   private rewardOf: ((symbol: SlotSymbol) => SymbolReward) | null = null; // цены с усилениями: их считает сцена
   private devTab!: { box: Phaser.GameObjects.Rectangle; text: Phaser.GameObjects.Text }; // раздел «?» / «ТЕСТ» в шапке
@@ -282,7 +285,24 @@ export class WallScreen {
     this.showTab('symbols');
     this.hideOverlay();
     this.updateGlass();
+    this.reflow();
+    onViewportChange(this.reflow);
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => offViewportChange(this.reflow));
   }
+
+  /**
+   * Окно стало шире: затемнение — на весь вид, а планшет и всё в нём — по середине вида (viewShift).
+   * Содержимое вкладки — в контейнере, поэтому едет целиком; шапка и кнопки смещаются от своих домашних x.
+   */
+  private readonly reflow = (): void => {
+    const metrics = view();
+    const shift = viewShift();
+    this.shade?.setPosition(metrics.viewCenterX, 320).setSize(metrics.viewWidth, VIEW_HEIGHT);
+    for (const [part, home] of this.overlayHome) (part as unknown as { x: number }).x = home + shift;
+    this.content.x = shift;
+    this.detail?.setX(WALL_PANEL.x + shift);
+    this.detailShade?.setPosition(metrics.viewCenterX, 320).setSize(metrics.viewWidth, VIEW_HEIGHT);
+  };
 
   /**
    * Строка кода принимает клавиши: раздел «?» открыт, а режим ещё не включён. Тогда клавиша — буква,
@@ -374,9 +394,11 @@ export class WallScreen {
   /** Затемнение, рамка, вкладки, ⚙ настроек, раздел «?» и ✕: клик по затемнению (мимо рамки) закрывает. */
   private buildOverlay(close: () => void, openSettings: () => void): void {
     const scene = this.scene;
-    const shade = scene.add.rectangle(VIEW_CENTER_X, 320, VIEW_WIDTH, 640, 0x000000, SHADE_ALPHA);
+    const metrics = view();
+    const shade = scene.add.rectangle(metrics.viewCenterX, 320, metrics.viewWidth, VIEW_HEIGHT, 0x000000, SHADE_ALPHA);
     shade.setInteractive();
     shade.on('pointerdown', close);
+    this.shade = shade;
     const panel = scene.add.rectangle(WALL_PANEL.x, WALL_PANEL.y, WALL_PANEL.width, WALL_PANEL.height, PANEL_COLOR);
     panel.setStrokeStyle(3, PANEL_LINE, 0.6);
     panel.setInteractive(); // клик по самой рамке не закрывает, а листает вкладку: на «Предметах» строк две страницы
@@ -418,6 +440,10 @@ export class WallScreen {
     const cross = addText(scene, crossX, tabY, '✕', { fontSize: '26px', fontStyle: 'bold', color: INK }).setOrigin(0.5);
     this.overlay.push(crossBox, cross);
     for (const part of this.overlay) (part as Phaser.GameObjects.Rectangle).setDepth(OVERLAY_DEPTH).setScrollFactor(0);
+    // Затемнение едет отдельно (на всю ширину вида), у остальных запоминаем домашний x.
+    for (const part of this.overlay) {
+      if (part !== this.shade) this.overlayHome.set(part, (part as unknown as { x: number }).x);
+    }
   }
 
   private setOverlayVisible(visible: boolean): void {
@@ -443,7 +469,7 @@ export class WallScreen {
     this.devInputText = undefined; // строки кода в новой вкладке может не быть: старые ссылки на снесённые надписи не нужны
     this.devInputBox = undefined;
     this.devErrorText = undefined;
-    this.content = this.scene.add.container(0, 0).setDepth(OVERLAY_DEPTH).setScrollFactor(0).setVisible(this.isOpen);
+    this.content = this.scene.add.container(0, 0).setDepth(OVERLAY_DEPTH).setScrollFactor(0).setVisible(this.isOpen).setX(viewShift());
     const left = WALL_PANEL.x - WALL_PANEL.width / 2 + PAD;
     // −2: ряды начинаются чуть выше, а сколько их влезет в панель, считает buildRows по её нижней рамке.
     // −ROWS_LIFT: под последним рядом остаётся полоса под зоны листания у счётчика (addPageCounter).
@@ -683,7 +709,7 @@ export class WallScreen {
     const isObtained = hasAchievement(achievement.id);
     const halfW = DETAIL_WIDTH / 2;
     const halfH = DETAIL_HEIGHT / 2;
-    const shade = scene.add.rectangle(VIEW_CENTER_X, 320, VIEW_WIDTH, 640, 0x000000, 0.35).setDepth(DETAIL_SHADE_DEPTH).setScrollFactor(0);
+    const shade = scene.add.rectangle(view().viewCenterX, 320, view().viewWidth, VIEW_HEIGHT, 0x000000, 0.35).setDepth(DETAIL_SHADE_DEPTH).setScrollFactor(0);
     shade.setInteractive();
     shade.on('pointerdown', () => this.closeDetail());
     const panel = scene.add
@@ -719,7 +745,7 @@ export class WallScreen {
     closeBox.on('pointerdown', () => this.closeDetail());
     const closeSign = addText(scene, halfW - DETAIL_CLOSE_INSET, -halfH + DETAIL_CLOSE_INSET, '✕', { fontSize: '20px', fontStyle: 'bold', color: INK }).setOrigin(0.5);
     this.detailShade = shade;
-    this.detail = scene.add.container(WALL_PANEL.x, WALL_PANEL.y, [panel, line, icon, name, description, status, closeBox, closeSign]);
+    this.detail = scene.add.container(WALL_PANEL.x + viewShift(), WALL_PANEL.y, [panel, line, icon, name, description, status, closeBox, closeSign]);
     this.detail.setDepth(DETAIL_DEPTH).setScrollFactor(0);
   }
 

@@ -55,6 +55,7 @@ import { SlotScreen } from './parts/slotScreen';
 import { ScreenList, SCREEN_LIST_OVER_DEATH_DEPTH, type ScreenRow } from './parts/screenList';
 import { WallScreen, type DevActions } from './parts/wallScreen';
 import { Tooltip } from './parts/tooltip';
+import { VoidSides } from './parts/voidSides';
 import { CollectorScene } from './scene/CollectorScene';
 import { ITEMS, MAX_SLOTS, type ItemId } from './items';
 import { isDarknessDone, markDarknessDone } from './progress';
@@ -63,6 +64,7 @@ import { isPaying, SPINS_PER_ROUND, SYMBOLS, weightsForRound, type SlotSymbol } 
 import type { RunSave } from './save';
 import { getVolumes, isSilent, setVolume, toggleSound, volumeShare, type VolumeKind } from './settings';
 import { ACTION_ICONS, GOLD_TEXT } from './theme';
+import { offViewportChange, onViewportChange, view, type ViewMetrics } from './viewport';
 
 // Клавиши 1–9 и 0: в игре 1–8 — места на полке (работают только открытые, всего их MAX_SLOTS); в магазине 1–3 — ряды торгового автомата, 4–5 — маленький автомат
 // (место на полке и гнездо), 6–8 — места витрины амулетов, 9 — свободна (лишнего ряда витрины больше нет), 0 — барабан.
@@ -145,6 +147,7 @@ export class GameScene extends CollectorScene {
     if (data.achievements) this.restoreAchievements(data.achievements); // очередь показа пережила рестарт
     if (data.tape) this.loadTape(data.tape, data.tapesBought ?? 0); // откат — забег с кассеты (до частей: они строятся по состоянию)
     this.setupCamera();
+    new VoidSides(this); // темнота по бокам широкого окна — под комнатой (глубина −10)
     drawRoom(this);
     const machineBody = drawMachineBody(this); // тело корпуса — его красит MachineBadge в цвет автомата
     this.monitor = new WallScreen(this, this.round, () => this.toggleMonitor(), () => this.openSettings(), this.devActions());
@@ -404,11 +407,18 @@ export class GameScene extends CollectorScene {
 
   /**
    * Камера: игра рисуется в Full HD, раскладка (layout.ts) увеличена в ZOOM раз, вид — прямо на автомат и комнату.
-   * Увеличение — от левого верхнего угла: тогда весь вид — это комната от (0, 0) до (VIEW_WIDTH, VIEW_HEIGHT),
-   * а вещи, приклеенные к экрану (setScrollFactor(0)), стоят в координатах вида.
+   * Увеличение — от левого верхнего угла: тогда вид — комната от (0, 0) до (VIEW_WIDTH, VIEW_HEIGHT), а вещи,
+   * приклеенные к экрану (setScrollFactor(0)), стоят в координатах вида (viewport.ts: левый край 0, правый viewWidth).
+   * На широком окне камера сдвинута так, чтобы комната осталась посередине вида (scrollX), — сдвиг ставят обе ветки:
+   * старт и каждая смена размера окна.
    */
   private setupCamera(): void {
-    this.cameras.main.setOrigin(0, 0).setZoom(ZOOM).setScroll(0, 0);
+    this.cameras.main.setOrigin(0, 0).setZoom(ZOOM).setScroll(view().scrollX, 0);
+    const reflow = (metrics: ViewMetrics): void => {
+      this.cameras.main?.setScroll(metrics.scrollX, 0);
+    };
+    onViewportChange(reflow);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => offViewportChange(reflow));
   }
 
   /**

@@ -1,13 +1,14 @@
 import Phaser from 'phaser';
 import { CHIP_TEXTURE, createChipTextures, createTicketTexture, TICKET_TEXTURE } from '../decor';
-import { DISPLAY, VIEW_WIDTH } from '../layout';
+import { DISPLAY } from '../layout';
 import { addText, LED_COLOR, LED_STYLE, RED_TEXT } from '../theme';
+import { offViewportChange, onViewportChange, view } from '../viewport';
 import { fitBoardNumber } from './panel';
 
 // Банкомат Коллектора: в него закидывают фишки в уплату долга, он печатает купон (тот же билет 🎟).
 // Выезжает справа от автомата, камера не поворачивается: встаёт перед телевизором, правее рычага.
 const ATM_Y = 330;
-const ATM_IN_X = VIEW_WIDTH + 120; // спрятан за правым краем вида
+const ATM_OFFSCREEN = 120; // на столько за правым краем вида банкомат спрятан
 const ATM_OUT_X = 1024; // выехал к игроку — перед телевизором
 const BODY_WIDTH = 200;
 const BODY_HEIGHT = 320;
@@ -83,11 +84,25 @@ export class Atm {
     const led = scene.add.circle(COIN_SLOT_DX, COIN_SLOT_DY + COIN_BOLT_DY, COIN_LED_RADIUS, 0x22d3ee);
     const couponSlot = scene.add.rectangle(0, COUPON_SLOT_Y, 110, 10, 0x000000).setStrokeStyle(2, 0x475569).setRounded(4);
 
-    this.box = scene.add.container(ATM_IN_X, ATM_Y, [
+    this.box = scene.add.container(this.inX, ATM_Y, [
       this.body, topLamp, screenFrame, this.demand, ...keys, coinPlate, slot, ...bolts, led, couponSlot,
     ]);
     this.box.setVisible(false);
+    // Окно стало шире — правый край вида уехал: спрятанный банкомат переезжает за ним, иначе торчал бы на виду.
+    onViewportChange(this.reflow);
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => offViewportChange(this.reflow));
   }
+
+  /** Где банкомат стоит спрятанным: за правым краем вида — он в мировых координатах комнаты (сдвиг камеры учтён). */
+  private get inX(): number {
+    const metrics = view();
+    return metrics.scrollX + metrics.viewWidth + ATM_OFFSCREEN;
+  }
+
+  /** Смена ширины окна: спрятанный банкомат — за новым краем вида. Выехавший не трогаем — он на сцене. */
+  private readonly reflow = (): void => {
+    if (!this.box.visible) this.box.setX(this.inX);
+  };
 
   /**
    * Выехать: хватает фишек — на экране долг; не хватает — на экране красное мигающее GOOD LUCK.
@@ -113,7 +128,7 @@ export class Atm {
     this.scene.tweens.killTweensOf(this.demand);
     this.scene.tweens.add({
       targets: this.box,
-      x: ATM_IN_X,
+      x: this.inX,
       duration: SLIDE_TIME,
       ease: 'Cubic.easeIn',
       onComplete: () => {
@@ -126,7 +141,7 @@ export class Atm {
   /** Спрятать мгновенно (конец забега). */
   hide(): void {
     this.scene.tweens.killTweensOf([this.box, this.demand]);
-    this.box.setX(ATM_IN_X).setVisible(false);
+    this.box.setX(this.inX).setVisible(false);
   }
 
   /** Где щель монетоприёмника — в мире: туда летят фишки с табло. */
@@ -136,7 +151,7 @@ export class Atm {
 
   /** Банкомат выехал к игроку или ещё едет (виден и не спрятан за правым краем). */
   get isOut(): boolean {
-    return this.box.visible && this.box.x < ATM_IN_X;
+    return this.box.visible && this.box.x < this.inX;
   }
 
   /**

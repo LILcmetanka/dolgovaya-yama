@@ -1,9 +1,12 @@
 import Phaser from 'phaser';
-import { VIEW_HEIGHT, VIEW_WIDTH, type Box } from '../layout';
+import { VIEW_HEIGHT, type Box } from '../layout';
 import { REVEAL_DEPTH } from '../theme';
+import { MAX_VIEW_WIDTH, offViewportChange, onViewportChange, view } from '../viewport';
 
 // Тьма первого забега: почти чёрная картинка на весь вид, в которой «проткнуты» пятна света.
 const REVEAL_TEXTURE = 'reveal-dark';
+/** Ширина тьмы — самая широкая полоса вида: на широком окне она закрывает и темноту по бокам комнаты. */
+const REVEAL_WIDTH = Math.ceil(MAX_VIEW_WIDTH);
 /** Цвет тьмы — не чёрный: комната в нём угадывается. Им же красится пятно тьмы над полками предметов (itemShelf.ts):
  *  пока обучение не дошло до «Это места под предметы», полка стоит в той же тьме, что и вся комната первого забега. */
 export const DARK_COLOR = '#050403';
@@ -69,13 +72,21 @@ export class Reveal {
     this.lever = { x: lever.x, y: lever.y, rx: lever.width / 2, ry: lever.height / 2 };
     // После перезапуска сцены текстура осталась — старую убираем, рисуем заново.
     if (scene.textures.exists(REVEAL_TEXTURE)) scene.textures.remove(REVEAL_TEXTURE);
-    this.texture = scene.textures.createCanvas(REVEAL_TEXTURE, VIEW_WIDTH, VIEW_HEIGHT);
+    this.texture = scene.textures.createCanvas(REVEAL_TEXTURE, REVEAL_WIDTH, VIEW_HEIGHT);
     this.redraw();
     this.image = this.texture
       ? scene.add.image(0, 0, REVEAL_TEXTURE).setOrigin(0).setScrollFactor(0).setDepth(REVEAL_DEPTH)
       : null;
     if (this.image) this.blocker = this.addBlocker();
+    // Окно поменяло ширину — пятна света сдвинулись вместе с комнатой: перерисовать тьму на новом scrollX.
+    onViewportChange(this.reflow);
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => offViewportChange(this.reflow));
   }
+
+  /** Комната сдвинулась (широкое окно) — пятна света в тьме стоят в её координатах, значит тоже. */
+  private readonly reflow = (): void => {
+    if (this.image) this.redraw();
+  };
 
   /** Тьма ещё на экране (не погасла). */
   get isActive(): boolean {
@@ -120,8 +131,8 @@ export class Reveal {
    * в пятнах, туда можно). Это та же тьма, что накрывает комнату картинкой на слое REVEAL_DEPTH.
    */
   private addBlocker(): Phaser.GameObjects.Zone {
-    const area = new Phaser.Geom.Rectangle(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
-    const zone = this.scene.add.zone(0, 0, VIEW_WIDTH, VIEW_HEIGHT).setOrigin(0).setScrollFactor(0).setDepth(REVEAL_DEPTH);
+    const area = new Phaser.Geom.Rectangle(0, 0, REVEAL_WIDTH, VIEW_HEIGHT);
+    const zone = this.scene.add.zone(0, 0, REVEAL_WIDTH, VIEW_HEIGHT).setOrigin(0).setScrollFactor(0).setDepth(REVEAL_DEPTH);
     zone.setInteractive(area, (_area: Phaser.Geom.Rectangle, x: number, y: number) => this.isDark(x, y));
     return zone;
   }
@@ -129,11 +140,12 @@ export class Reveal {
   /**
    * Сплошная ли тьма в этой точке вида. Считается по тем же пятнам, что вырезает redraw (прямоугольник автомата,
    * эллипс рычага, эллипс записки пока она открыта), а не по пикселю картинки: тогда наведение мыши не читает
-   * canvas на каждом hit-test.
+   * canvas на каждом hit-test. Зона приклеена к окну, а пятна — в координатах комнаты: точка вида + scroll камеры = мир.
    */
   private isDark(x: number, y: number): boolean {
-    if (inRect(this.machine, x, y) || inEllipse(this.lever, x, y)) return false;
-    return !(this.isNoteOpen && inEllipse(this.note, x, y, this.noteOpenScale));
+    const worldX = x + view().scrollX;
+    if (inRect(this.machine, worldX, y) || inEllipse(this.lever, worldX, y)) return false;
+    return !(this.isNoteOpen && inEllipse(this.note, worldX, y, this.noteOpenScale));
   }
 
   /** Во сколько раз выросло пятно записки: так же считает и redraw. */
@@ -147,7 +159,7 @@ export class Reveal {
     const ctx = this.texture.context;
     ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = DARK_COLOR;
-    ctx.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
+    ctx.fillRect(0, 0, REVEAL_WIDTH, VIEW_HEIGHT);
     ctx.globalCompositeOperation = 'destination-out'; // дальше рисуем «дыры» — тьма из них вырезается
     this.punchMachine(this.machine);
     this.punchSpot(this.lever, 1); // рычаг освещён: его видно и можно дёрнуть
@@ -161,7 +173,8 @@ export class Reveal {
     if (!this.texture) return;
     const ctx = this.texture.context;
     ctx.save();
-    ctx.translate(hole.x, hole.y);
+    // Пятна считаются в координатах комнаты, а тьма лежит на окне: на широком окне комната сдвинута на -scrollX.
+    ctx.translate(hole.x - view().scrollX, hole.y);
     ctx.scale(hole.rx * scale, hole.ry * scale);
     const glow = ctx.createRadialGradient(0, 0, GLOW_CORE, 0, 0, 1);
     glow.addColorStop(0, 'rgba(0,0,0,1)');
@@ -178,7 +191,7 @@ export class Reveal {
     if (!this.texture) return;
     const ctx = this.texture.context;
     ctx.save();
-    ctx.translate(hole.x, hole.y);
+    ctx.translate(hole.x - view().scrollX, hole.y);
     if ('filter' in ctx) ctx.filter = 'blur(22px)'; // мягкая кромка; где нет фильтра — останется жёсткий край
     ctx.fillStyle = '#000';
     ctx.beginPath();

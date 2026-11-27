@@ -15,7 +15,7 @@ import {
 import { amuletKey, itemKey, see, WHO_COLLECTOR } from '../codex';
 import { DEBT_FREEZE_NEXT_MUL, pactEffects, shopDebt, shopRoundOf } from '../dealerGame';
 import { canWin, DRUM_SECTORS, drumChips, drumPrice, prizeItem, randomSector, type DrumPrize } from '../drum';
-import { itemPrice, MAX_SLOTS, offerReplacement, offerRowCount, randomOffer, slotPrice, TICKETS_PER_SHOP, ticketForChips, type ShopItem } from '../items';
+import { itemPrice, offerReplacement, offerRowCount, randomOffer, slotPrice, TICKETS_PER_SHOP, ticketForChips, type ShopItem } from '../items';
 import { t } from '../lang';
 import { machineItemAllowed } from '../machines';
 import { isTutorialDone, setTutorialStep, tutorialStep, type TutorialTrack } from '../progress';

@@ -3,6 +3,7 @@ import type { Lang } from '../lang';
 import { VIEW_CENTER_X } from '../layout';
 import { VOLUME_STEPS, type VolumeKind, type Volumes } from '../settings';
 import { addText, GAME_OVER_DEPTH, GOLD_TEXT, LAMP_GOLD, LAMP_OFF } from '../theme';
+import { offViewportChange, onViewportChange, viewShift } from '../viewport';
 
 // Три ряда настроек по центру экрана паузы: звуки, музыка, язык. x — от середины вида.
 const ROW_Y: Record<VolumeKind | 'language', number> = { sfx: 290, music: 360, language: 430 };
@@ -32,6 +33,7 @@ type PanelObject = Phaser.GameObjects.Text | Phaser.GameObjects.Arc | Phaser.Gam
  */
 export class SettingsPanel {
   private readonly objects: PanelObject[] = [];
+  private readonly homes: number[] = []; // где объекты стояли при постройке: на широком окне — сдвиг к центру вида
   private readonly icons = new Map<VolumeKind, Phaser.GameObjects.Text>();
   private readonly lamps = new Map<VolumeKind, Phaser.GameObjects.Arc[]>();
   private readonly languageFrames = new Map<Lang, Phaser.GameObjects.Rectangle>();
@@ -46,7 +48,19 @@ export class SettingsPanel {
     for (const kind of ['sfx', 'music'] as const) this.addVolumeRow(scene, kind, changeVolume);
     this.addLanguageRow(scene, chooseLanguage);
     for (const object of this.objects) object.setDepth(SETTINGS_DEPTH).setScrollFactor(0).setVisible(false);
+    this.homes.push(...this.objects.map((object) => object.x));
+    this.reflow();
+    onViewportChange(this.reflow);
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => offViewportChange(this.reflow));
   }
+
+  /** Окно стало шире — панель едет за серединой вида, иначе на широком экране она стояла бы левее центра. */
+  private readonly reflow = (): void => {
+    const shift = viewShift();
+    this.objects.forEach((object, index) => {
+      object.x = this.homes[index] + shift;
+    });
+  };
 
   /** Ряд громкости: значок, «−», лампочки, «+». */
   private addVolumeRow(scene: Phaser.Scene, kind: VolumeKind, changeVolume: (kind: VolumeKind, level: number) => void): void {

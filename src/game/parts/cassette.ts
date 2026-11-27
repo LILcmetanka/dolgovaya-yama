@@ -20,8 +20,9 @@ import {
   VCR_WINDOW,
 } from '../decor';
 import { t } from '../lang';
-import { SAVE_TAPE, SHOP_HUD, SHOP_PANEL_RIGHT, VCR, VCR_CRATE, VIEW_HEIGHT, VIEW_WIDTH } from '../layout';
+import { SAVE_TAPE, SHOP_HUD, SHOP_PANEL_RIGHT, VCR, VCR_CRATE, VIEW_HEIGHT } from '../layout';
 import { addText, LAMP_GOLD, LED_COLOR, LED_STYLE, RED_TEXT, SHOP_FLY_DEPTH, TOOLTIP_DEPTH } from '../theme';
+import { view } from '../viewport';
 import { attachHint, type Hint } from './tooltip';
 
 // Кассета на панели магазина.
@@ -430,7 +431,8 @@ export class Cassette {
     for (let index = 0; index < NOISE_BARS; index++) {
       const height = rnd.between(NOISE_MIN_HEIGHT, NOISE_MAX_HEIGHT);
       const alpha = NOISE_ALPHA * rnd.realInRange(0.5, 1.5);
-      const bar = this.scene.add.rectangle(VIEW_WIDTH / 2, rnd.between(0, VIEW_HEIGHT), VIEW_WIDTH, height, 0xffffff, alpha);
+      const metrics = view(); // полосы — на весь вид: на широком окне он шире комнаты
+      const bar = this.scene.add.rectangle(metrics.viewWidth / 2, rnd.between(0, VIEW_HEIGHT), metrics.viewWidth, height, 0xffffff, alpha);
       bar.setScrollFactor(0).setDepth(REWIND_DEPTH);
       this.scene.tweens.add({
         targets: bar,

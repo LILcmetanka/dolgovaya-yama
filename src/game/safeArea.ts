@@ -4,7 +4,8 @@
  * поэтому пиксели переводим в единицы раскладки по его масштабу. Если поле вокруг холста (letterbox) уже
  * шире отступа — отступ равен нулю: на компьютере и в обычном окне раскладка не сдвигается.
  */
-import { VIEW_HEIGHT, VIEW_WIDTH } from './layout';
+import { VIEW_HEIGHT } from './layout';
+import { view } from './viewport';
 
 export interface SafeInsets {
   left: number;
@@ -38,7 +39,7 @@ function measure(): SafeInsets {
   if (!canvas) return NONE;
   const rect = canvas.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return NONE;
-  const kx = rect.width / VIEW_WIDTH; // пиксель окна → единица раскладки по ширине
+  const kx = rect.width / view().viewWidth; // пиксель окна → единица раскладки по ширине
   const ky = rect.height / VIEW_HEIGHT; // и по высоте
   return {
     left: Math.max(0, (cssPixels('--safe-left') - rect.left) / kx),

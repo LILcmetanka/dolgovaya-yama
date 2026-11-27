@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
 import { createAtmosphereTextures, DUST_TEXTURE, SCANLINES_TEXTURE, VIGNETTE_TEXTURE, VIGNETTE_RED_TEXTURE } from '../decor';
-import { SCREEN, VIEW_CENTER_X, VIEW_WIDTH } from '../layout';
+import { SCREEN, VIEW_HEIGHT } from '../layout';
+import { offViewportChange, onViewportChange, view } from '../viewport';
 
 // Пыль в свете лампы.
 const DUST_COUNT = 18;
-const DUST_AREA = { left: 0, right: VIEW_WIDTH, top: 80, bottom: 600 }; // по всей комнате: камера стоит на месте, вид — от 0 до VIEW_WIDTH
 const DUST_RISE = { min: 40, max: 90 }; // на столько px пылинка поднимается за свой полёт
 const DUST_TIME = { min: 6000, max: 11000 }; // столько летит, мс
 // Мигание света: свет на миг гаснет.
@@ -46,13 +46,30 @@ export class Atmosphere {
     scene.add.image(SCREEN.x, SCREEN.y, SCANLINES_TEXTURE); // полосы развёртки поверх сетки
     for (let index = 0; index < DUST_COUNT; index++) this.floatDust(scene.add.image(0, 0, DUST_TEXTURE), true);
     this.vignette = scene.add.image(0, 0, VIGNETTE_TEXTURE).setOrigin(0).setScrollFactor(0).setAlpha(0).setDepth(VIGNETTE_DEPTH);
-    this.flash = scene.add.rectangle(VIEW_CENTER_X, 320, VIEW_WIDTH, 640, 0x000000, 1).setScrollFactor(0).setAlpha(0).setDepth(ATMOSPHERE_DEPTH);
+    this.flash = scene.add.rectangle(0, 320, 0, VIEW_HEIGHT, 0x000000, 1).setScrollFactor(0).setAlpha(0).setDepth(ATMOSPHERE_DEPTH);
     // Красный режим поверх комнаты и автомата, но под окном ачивки (13), деталями планшета (20–23),
     // подсказкой (25) и экранами конца забега (30).
-    this.redWash = scene.add.rectangle(VIEW_CENTER_X, 320, VIEW_WIDTH, 640, 0xdc2626, 1).setScrollFactor(0).setAlpha(0).setDepth(RESCUE_WASH_DEPTH);
+    this.redWash = scene.add.rectangle(0, 320, 0, VIEW_HEIGHT, 0xdc2626, 1).setScrollFactor(0).setAlpha(0).setDepth(RESCUE_WASH_DEPTH);
     this.redVignette = scene.add.image(0, 0, VIGNETTE_RED_TEXTURE).setOrigin(0).setScrollFactor(0).setAlpha(0).setDepth(RESCUE_VIGNETTE_DEPTH);
+    this.reflow();
+    onViewportChange(this.reflow);
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => offViewportChange(this.reflow));
     this.scheduleFlicker();
   }
+
+  /**
+   * Ширина вида поменялась: пыль летает по всей комнате (её теперь шире), а полноэкранные слои растягиваются
+   * на весь вид. Виньетки — картинки на комнату: они переезжают на её место, чтобы тёмные края легли на края комнаты.
+   */
+  private readonly reflow = (): void => {
+    const metrics = view();
+    // Виньетки — картинки на комнату: стоят там, где комната (на широком окне она сдвинута влево от края вида),
+    // поэтому их тёмные края ложатся ровно на края комнаты и шов с темнотой не режет глаз.
+    this.vignette.setPosition(-metrics.scrollX, 0);
+    this.redVignette.setPosition(-metrics.scrollX, 0);
+    this.flash.setPosition(metrics.viewCenterX, 320).setSize(metrics.viewWidth, VIEW_HEIGHT);
+    this.redWash.setPosition(metrics.viewCenterX, 320).setSize(metrics.viewWidth, VIEW_HEIGHT);
+  };
 
   /**
    * Раунд спасения: включить или снять красный режим. Плёнка и свечение проявляются за RESCUE_FADE_TIME;
@@ -86,8 +103,9 @@ export class Atmosphere {
   /** Пылинка медленно поднимается и тает, потом появляется в новом месте. first — первый полёт начинается с середины. */
   private floatDust(dust: Phaser.GameObjects.Image, first = false): void {
     const rnd = Phaser.Math.RND;
-    const x = rnd.between(DUST_AREA.left, DUST_AREA.right);
-    const y = rnd.between(DUST_AREA.top, DUST_AREA.bottom);
+    const metrics = view(); // пыль летает по всему виду: на широком окне и над темнотой по бокам комнаты
+    const x = rnd.between(Math.round(metrics.scrollX), Math.round(metrics.scrollX + metrics.viewWidth));
+    const y = rnd.between(80, 600);
     const time = rnd.between(DUST_TIME.min, DUST_TIME.max);
     dust.setPosition(x, y).setAlpha(0).setScale(rnd.realInRange(0.6, 1.4));
     this.scene.tweens.add({

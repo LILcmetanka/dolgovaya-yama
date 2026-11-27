@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
-import { VIEW_HEIGHT, VIEW_WIDTH, ZOOM } from '../layout';
+import { VIEW_HEIGHT, ZOOM } from '../layout';
 import { safeInsets } from '../safeArea';
 import { addText, GOLD_TEXT, TOOLTIP_DEPTH } from '../theme';
+import { view } from '../viewport';
 
 // Табличка подсказки.
 const PADDING = 10; // поля внутри таблички
@@ -63,12 +64,13 @@ export class Tooltip implements Hint {
   }
 
   /** Табличка справа снизу от указателя; не помещается справа — слева, не помещается снизу — сверху. Палец — над ним.
-   *  Края — с учётом безопасной зоны телефона: «челка» и домашняя полоска не накрывают подсказку. */
+   *  Края — с учётом безопасной зоны телефона: «челка» и домашняя полоска не накрывают подсказку. Табличка приклеена
+   *  к окну (setScrollFactor(0)), поэтому края — это края вида: 0 и viewWidth (на широком окне вид шире комнаты). */
   private place(pointer: Phaser.Input.Pointer): void {
     const { width, height } = this.box;
     const safe = safeInsets();
     const minX = EDGE_MARGIN + safe.left;
-    const maxX = VIEW_WIDTH - EDGE_MARGIN - safe.right - width;
+    const maxX = view().viewWidth - EDGE_MARGIN - safe.right - width;
     const minY = EDGE_MARGIN + safe.top;
     const maxY = VIEW_HEIGHT - EDGE_MARGIN - safe.bottom - height;
     const pointerX = pointer.x / ZOOM; // экранные пиксели → единицы раскладки (табличка приклеена к экрану)

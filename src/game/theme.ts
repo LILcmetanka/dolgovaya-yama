@@ -15,6 +15,9 @@ export const LAMP_OFF = 0x431407; // выключенная лампочка
 /** Тон комнаты вокруг игры: им красятся поля вокруг холста, строка состояния телефона и значок «на главный экран».
  *  Тёмно-коричневый, как нижняя грань кнопок в SCREEN_UI, — не чёрный провал и не синие поля браузера. */
 export const ROOM_COLOR = 0x241a0b;
+/** Темнота за комнатой: ею закрашены полосы по бокам на окне шире 16:9 (viewport.ts, parts/voidSides.ts) и поля
+ *  за холстом. Почти чёрная, с тёплым коричневым оттенком — тем же, что у пола комнаты (decor.ts, FLOOR_COLOR). */
+export const VOID_COLOR = 0x070504;
 export const LAMP_GOLD = 0xfde047;
 export const LAMP_RED = 0xef4444;
 export const LAMP_GREEN = 0x4ade80;
