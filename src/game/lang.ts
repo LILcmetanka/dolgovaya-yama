@@ -596,6 +596,25 @@ export function toggleLang(): void {
   }
 }
 
+/** Игрок уже выбирал язык сам (в localStorage есть сохранённый выбор) — он сильнее площадки. */
+export function hasLangChoice(): boolean {
+  try {
+    const saved = localStorage.getItem(LANG_KEY);
+    return saved === 'ru' || saved === 'en';
+  } catch {
+    return false; // хранилище запрещено — выбора нет
+  }
+}
+
+/**
+ * Язык площадки (Яндекс Игры: environment.i18n.lang) при запуске. Ставится, только если игрок
+ * не выбирал язык сам, и не записывается: ручной выбор остаётся сильнее и на следующий запуск.
+ */
+export function applyPlatformLang(next: Lang): void {
+  if (hasLangChoice()) return;
+  current = next;
+}
+
 /**
  * Надпись на текущем языке: ключ из TEXTS или своя пара { ru, en } (название предмета, амулета).
  * values — числа для {0}, {1}… в надписи: так числа на экране всегда те же, что в правилах.

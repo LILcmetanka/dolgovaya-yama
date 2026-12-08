@@ -38,14 +38,34 @@
       <p class="rotate-title">ПОВЕРНИ ТЕЛЕФОН</p>
       <p class="rotate-sub">ROTATE YOUR PHONE</p>
     </div>
-    <!-- Яндекс Метрика: сам скрипт грузится всегда, номер счётчика и init — в src/game/metrics.ts. -->
+    <!-- Яндекс Метрика: сам скрипт грузится всегда, номер счётчика и init — в src/game/metrics.ts.
+         На localhost и file:// не грузится: tag.js пишет в консоль «Cookie metrika_enabled rejected» на 127.0.0.1,
+         а локальные заходы в статистику площадки не нужны. -->
     <script>
-      (function (m, e, t, r, i, k, a) {
-        m[i] = m[i] || function () { (m[i].a = m[i].a || []).push(arguments); };
-        m[i].l = 1 * new Date();
-        for (var j = 0; j < document.scripts.length; j++) { if (document.scripts[j].src === r) { return; } }
-        k = e.createElement(t), a = e.getElementsByTagName(t)[0], k.async = 1, k.src = r, a.parentNode.insertBefore(k, a);
-      })(window, document, 'script', 'https://mc.yandex.ru/metrika/tag.js', 'ym');
+      (function () {
+        var host = location.hostname;
+        if (location.protocol === 'file:' || host === '' || host === 'localhost' || host === '127.0.0.1' || host === '[::1]') return;
+        (function (m, e, t, r, i, k, a) {
+          m[i] = m[i] || function () { (m[i].a = m[i].a || []).push(arguments); };
+          m[i].l = 1 * new Date();
+          for (var j = 0; j < document.scripts.length; j++) { if (document.scripts[j].src === r) { return; } }
+          k = e.createElement(t), a = e.getElementsByTagName(t)[0], k.async = 1, k.src = r, a.parentNode.insertBefore(k, a);
+        })(window, document, 'script', 'https://mc.yandex.ru/metrika/tag.js', 'ym');
+      })();
+    </script>
+    <!-- Яндекс Игры SDK (п.1.1 площадки): подключается скриптом, а не import'ом, и до YaGames.init().
+         Путь относительный от корня сайта — так требует Консоль площадки для архива, загруженного на сервер
+         Яндекса (SDK лежит рядом с index.html: /sdk.js). Абсолютный CDN — только для интеграции через свой домен.
+         На localhost, file:// и на своём хостинге не грузится: иначе 404 и «No parent to post message»
+         в консоли, а игра и так работает без SDK. -->
+    <script>
+      (function () {
+        var host = location.hostname;
+        var local = location.protocol === 'file:' || host === '' || host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+        var platform = /(^|\.)yandex\.(ru|com|net)$/.test(host) || window.parent !== window;
+        if (local || !platform) return;
+        document.write('<script src="/sdk.js"><\/script>');
+      })();
     </script>
     <script type="module" src="/src/main.ts"></script>
   </body>

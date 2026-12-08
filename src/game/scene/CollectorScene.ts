@@ -34,6 +34,7 @@ import type { Grid } from '../rules';
 import { GAME_OVER_DEPTH, GOLD_TEXT, GREEN_TEXT, LAMP_OFF, LAMP_RED, UPGRADE_GROUP_ICONS } from '../theme';
 import { DEATH_LINES, DEATH_SCREEN_LINES, RESCUE_WIN_LINES, type TutorialLine } from '../tutorial';
 import { UPGRADE_SECOND_PRICE, memoryPickCount, roundDebtTickets, upgradeOffers, type Upgrade } from '../upgrades';
+import { gameplayStart, gameplayStop, showFullscreenAd } from '../yandex';
 import { SaveScene } from './SaveScene';
 
 // Порядок событий, мс.
@@ -87,6 +88,9 @@ export abstract class CollectorScene extends SaveScene {
   // сценарий проверки читает эти поля.
   protected upgradeOfferList: Upgrade[] = [];
   protected upgradeSecondPhase = false; // бесплатное улучшение взято: теперь можно второе за билеты
+  protected audioMuted = false; // окно без фокуса — звук стоит (п.1.3 площадки)
+  protected adPaused = false; // реклама на экране — игра и звук стоят, но без экрана паузы (п.4.7)
+  private adShownThisRun = false; // полноэкранная реклама площадки показана в этом забеге (п.4.1: не чаще раза за забег)
 
   /** Новый забег: спасения нет, заморозок нет. */
   protected resetState(): void {
@@ -105,6 +109,7 @@ export abstract class CollectorScene extends SaveScene {
     this.endScreenCleanup = null;
     this.upgradeOfferList = [];
     this.upgradeSecondPhase = false;
+    this.adShownThisRun = false; // новый забег — своя одна реклама
   }
 
   /** В раунде спасения сердце в музыке бьётся быстрее всего. */
@@ -132,6 +137,7 @@ export abstract class CollectorScene extends SaveScene {
     // Забег уже кончен (победа по цели или KABOOM): Коллектору за долгом идти незачем.
     // Без этой строки он приезжал бы поверх экрана победы — его вызов стоит в таймере endOfSpins.
     if (this.isGameOver) return;
+    gameplayStop(); // площадка: раунд кончился, впереди Коллектор, магазин и улучшения — игра стоит (п.1.12)
     this.rescueReason = 'debt'; // метрика: сюда пришли за неоплаченным долгом
     // Коллектор пришёл — тьма рассеивается совсем. Обучение ещё не дошло до конца — закрываем и его (мастер-флаг):
     // иначе оно вернулось бы в следующий забег и говорило бы поверх обычной игры.
@@ -613,6 +619,7 @@ export abstract class CollectorScene extends SaveScene {
    */
   private startVictory(): void {
     this.isGameOver = true;
+    gameplayStop(); // площадка: забег кончился (п.1.12)
     this.bankRunAmulets(); // победа тоже конец забега: его амулеты — в выбор памяти на старте следующего (шаг 38)
     // Экран конца забега ложится выше окна ачивки: пока он открыт, «Конец?» и «Это не конец...» ждут в очереди,
     // а не тают под экраном. Довезёт их continueRun («ДАЛЬШЕ») или новая сцена после «Заново».
@@ -625,13 +632,16 @@ export abstract class CollectorScene extends SaveScene {
     this.screen.setCalmColor(LAMP_OFF); // огни вокруг экрана гаснут: забег кончен
     this.time.delayedCall(VICTORY_PAUSE, () => {
       this.collector.blackout(() => {
-        if (this.chipGoal >= CHIP_RECORD) {
-          this.collector.showRecord(this.earned, this.chipRecord, () => this.restartGame()); // 10 000 000 — дальше цели нет
-        } else {
-          this.endScreenCleanup = this.collector.showVictory(this.earned, this.chipRecord, () => this.restartGame(), () => this.continueRun());
-        }
-        this.time.delayedCall(RESTART_SPACE_DELAY, () => {
-          this.canRestartWithSpace = true; // Пробел — как на экране KABOOM, не сразу
+        // Реклама площадки: победа — тоже конец забега, экран погас, экрана победы ещё нет (п.4.1–4.7).
+        this.showRunEndAd(() => {
+          if (this.chipGoal >= CHIP_RECORD) {
+            this.collector.showRecord(this.earned, this.chipRecord, () => this.restartGame()); // 10 000 000 — дальше цели нет
+          } else {
+            this.endScreenCleanup = this.collector.showVictory(this.earned, this.chipRecord, () => this.restartGame(), () => this.continueRun());
+          }
+          this.time.delayedCall(RESTART_SPACE_DELAY, () => {
+            this.canRestartWithSpace = true; // Пробел — как на экране KABOOM, не сразу
+          });
         });
       });
     });
@@ -653,6 +663,7 @@ export abstract class CollectorScene extends SaveScene {
     this.isEndScreenOpen = false; // экран победы убран: очередь ачивок снова может идти к игроку
     this.screen.setCalmColor(this.calmLampColor());
     this.sfx.play('roundStart');
+    gameplayStart(); // площадка: тот же забег идёт дальше (п.1.12)
     this.refreshHud();
     if (this.wasShoppingAtVictory) {
       this.wasShoppingAtVictory = false;
@@ -786,11 +797,46 @@ export abstract class CollectorScene extends SaveScene {
   }
 
   /**
+   * Логическая пауза конца забега — единственное место полноэкранной рекламы площадки (п.4.1–4.7):
+   * не чаще одного раза за забег, после того как экран уже погас, но до экрана смерти/победы и магазина.
+   * Пока ролик идёт, игра и звук стоят (pauseForAd/resumeAfterAd), после — зовётся next.
+   * Без SDK (локальная разработка) showFullscreenAd сразу отдаёт false и next зовётся тут же.
+   */
+  private showRunEndAd(next: () => void): void {
+    if (this.adShownThisRun) {
+      next();
+      return;
+    }
+    this.adShownThisRun = true;
+    void showFullscreenAd({ pause: () => this.pauseForAd(), resume: () => this.resumeAfterAd() }).then(next);
+  }
+
+  /** Реклама на экране (п.4.7): игра и звук стоят, экрана паузы нет — ролик сам всё закрывает. */
+  protected pauseForAd(): void {
+    if (this.adPaused) return;
+    this.adPaused = true;
+    this.tweens.pauseAll();
+    this.time.paused = true;
+    this.sfx.setPaused(true);
+  }
+
+  /** Реклама закрылась: игра и звук идут дальше, если игрок не на паузе и окно в фокусе (п.1.3). */
+  protected resumeAfterAd(): void {
+    if (!this.adPaused) return;
+    this.adPaused = false;
+    if (this.isPaused) return; // игрок успел открыть паузу — её снимет он сам
+    this.tweens.resumeAll();
+    this.time.paused = false;
+    this.sfx.setPaused(this.audioMuted);
+  }
+
+  /**
    * Конец забега: на экране автомата KABOOM, потом автомат взрывается, всё темнеет, и на нём — экран DEATH.
    * Кнопки «ЗАНОВО» на нём нет (DONTLIKE п.7): дальше три улучшения, а если улучшать нечего — кнопка появляется.
    */
   protected kaboom(reason: GameOverReason = 'debt'): void {
     this.isGameOver = true;
+    gameplayStop(); // площадка: забег кончился (п.1.12)
     // Событие метрики: забег кончился. debts — закрыто долгов (round − 1), chips — набрано игры за забег.
     this.trackEvent('game_over', { round: this.round, phase: this.phase.number, seconds: this.runSeconds(), reason, debts: this.closedDebts(), chips: this.earned });
     unlockActions(); // первая смерть: действия между прокрутками открываются навсегда
@@ -816,22 +862,26 @@ export abstract class CollectorScene extends SaveScene {
       this.time.delayedCall(KABOOM_AFTER_TIME, () => {
         this.collector.clearGoodLuck(); // KABOOM погас: под экраном DEATH не должно остаться старого мигающего заголовка
         this.collector.blackout(() => {
-          // Обычный конец забега — KABOOM на экране смерти. Обучение первой смерти — экран смерти без надписи:
-          // строки учат сами, а KABOOM вернётся, только если улучшать нечего (ниже).
-          this.collector.showDeath(() => this.restartGame(), firstDeathTexts ? null : 'KABOOM');
-          // Сначала — строки обучения первой смерти (если она ещё не показана), потом улучшения.
-          // После смерти — три улучшения (шаг 28). Память амулетов сюда больше не входит (шаг 38): она ждёт старта забега.
-          // Кнопки «ЗАНОВО» на экране смерти нет (DONTLIKE п.7): улучшения есть — новый забег начнёт выбор,
-          // улучшать нечего — показываем KABOOM и кнопку, иначе забег не начать.
-          // Пробел начинает забег только после этого: во время строк он не должен перескочить улучшения.
-          this.showDeathTutorial(() => {
-            if (!this.showUpgradeChoice()) {
-              // Улучшать нечего: KABOOM и «ЗАНОВО» встают сразу, без вспышки между текстами и списком.
-              if (firstDeathTexts) this.collector.showDeathTitle('KABOOM');
-              this.collector.showRestartButton();
-            }
-            this.time.delayedCall(RESTART_SPACE_DELAY, () => {
-              this.canRestartWithSpace = true;
+          // Реклама площадки — здесь и только здесь (п.4.1–4.7): экран уже погас, а экран смерти и улучшения
+          // ещё не показаны. Один раз за забег; без SDK следующий шаг идёт сразу.
+          this.showRunEndAd(() => {
+            // Обычный конец забега — KABOOM на экране смерти. Обучение первой смерти — экран смерти без надписи:
+            // строки учат сами, а KABOOM вернётся, только если улучшать нечего (ниже).
+            this.collector.showDeath(() => this.restartGame(), firstDeathTexts ? null : 'KABOOM');
+            // Сначала — строки обучения первой смерти (если она ещё не показана), потом улучшения.
+            // После смерти — три улучшения (шаг 28). Память амулетов сюда больше не входит (шаг 38): она ждёт старта забега.
+            // Кнопки «ЗАНОВО» на экране смерти нет (DONTLIKE п.7): улучшения есть — новый забег начнёт выбор,
+            // улучшать нечего — показываем KABOOM и кнопку, иначе забег не начать.
+            // Пробел начинает забег только после этого: во время строк он не должен перескочить улучшения.
+            this.showDeathTutorial(() => {
+              if (!this.showUpgradeChoice()) {
+                // Улучшать нечего: KABOOM и «ЗАНОВО» встают сразу, без вспышки между текстами и списком.
+                if (firstDeathTexts) this.collector.showDeathTitle('KABOOM');
+                this.collector.showRestartButton();
+              }
+              this.time.delayedCall(RESTART_SPACE_DELAY, () => {
+                this.canRestartWithSpace = true;
+              });
             });
           });
         });

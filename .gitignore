@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dolgovaya-yama-yandex.zip
 .cache-shots/
 .DS_Store
 *.log

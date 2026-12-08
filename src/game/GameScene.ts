@@ -65,6 +65,7 @@ import type { RunSave } from './save';
 import { getVolumes, isSilent, setVolume, toggleSound, volumeShare, type VolumeKind } from './settings';
 import { ACTION_ICONS, GOLD_TEXT } from './theme';
 import { offViewportChange, onViewportChange, view, type ViewMetrics } from './viewport';
+import { gameplayStart, gameplayStop, onPlatformPause, onPlatformResume, sdkReady } from './yandex';
 
 // Клавиши 1–9 и 0: в игре 1–8 — места на полке (работают только открытые, всего их MAX_SLOTS); в магазине 1–3 — ряды торгового автомата, 4–5 — маленький автомат
 // (место на полке и гнездо), 6–8 — места витрины амулетов, 9 — свободна (лишнего ряда витрины больше нет), 0 — барабан.
@@ -122,6 +123,7 @@ export class GameScene extends CollectorScene {
   private actionPanel!: ScreenList; // шесть действий вне прокрутки — там же (шаг 29)
   private languageAtPause!: Lang; // язык, какой был, когда встали на паузу: после «▶» записка переворачивается, только если он другой
   private runActionUses: Partial<Record<ActionId, number>> = {}; // сколько раз каждое действие брали в этом забеге (метрика)
+  private platformPaused = false; // паузу поставила площадка (game_api_pause) — она же её и снимает
 
   constructor() {
     super('GameScene');
@@ -215,6 +217,7 @@ export class GameScene extends CollectorScene {
     // Тьма первого забега: подсказок над ней не показывать (BaseScene.finishDarkness), а рычаг в пятне света — дёргать можно.
     this.setupKeyboard();
     this.setupSound();
+    this.setupFocusMute();
     this.setupPause();
     this.refreshHud();
     if (data.tape) this.playTape();
@@ -222,6 +225,8 @@ export class GameScene extends CollectorScene {
       this.loadStartAmulets(); // память амулетов (шаг 38): что предлагать на старте — амулеты прошлого забега
       this.startRunPicks(); // новый забег: №49 — автомат, за ним память амулетов, за ней №33 — символ
     }
+    // Площадка: LoadingAPI.ready() — когда первый кадр уже на экране, а не при создании сцены (п.1.19).
+    this.game.events.once(Phaser.Core.Events.POST_RENDER, () => sdkReady());
   }
 
   /**
@@ -329,6 +334,7 @@ export class GameScene extends CollectorScene {
       this.sfx.play('news', 0.3);
     }
     this.panel.callLever(); // новый забег: пока ни разу не крутил — рычаг зовёт (после отката кассетой он не нужен)
+    gameplayStart(); // площадка: игрок в игре (п.1.12)
     this.tutorialOnRunStart(); // обучение текстами (TutorialScene): первый забег новичка начинается с интро
   }
 
@@ -435,14 +441,64 @@ export class GameScene extends CollectorScene {
     this.applyVolumes();
   }
 
+  /**
+   * Потеря фокуса окна — звук останавливается (п.1.3 площадки), возврат — продолжает, если игра идёт.
+   * blur ловит переключение приложения, visibilitychange — свёрнутую вкладку. С паузой это не спорит:
+   * на паузе звук и так стоит, а resumeGame смотрит на audioMuted и не включит его в свёрнутом окне.
+   */
+  private setupFocusMute(): void {
+    const mute = (): void => {
+      this.audioMuted = true;
+      this.sfx.setPaused(true);
+    };
+    const unmute = (): void => {
+      this.audioMuted = false;
+      if (!this.isPaused && !this.adPaused) this.sfx.setPaused(false);
+    };
+    const onVisibility = (): void => {
+      if (document.hidden) mute();
+      else unmute();
+    };
+    window.addEventListener('blur', mute);
+    window.addEventListener('focus', unmute);
+    document.addEventListener('visibilitychange', onVisibility);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      window.removeEventListener('blur', mute);
+      window.removeEventListener('focus', unmute);
+      document.removeEventListener('visibilitychange', onVisibility);
+    });
+  }
+
   // ---------- Пауза ----------
 
-  /** Ушёл с вкладки или свернул браузер — игра сама встаёт на паузу: вернёшься — ничего не пропустил. */
+  /**
+   * Ушёл с вкладки или площадка попросила паузу (game_api_pause) — игра встаёт на паузу своим механизмом.
+   * Слушатель — у всей игры, она живёт дольше сцены: при «заново» его надо снять. Подписки на площадку — тоже.
+   */
   private setupPause(): void {
-    const pauseWhenHidden = (): void => this.pauseGame();
+    const pauseWhenHidden = (): void => this.pauseForPlatform();
     this.game.events.on(Phaser.Core.Events.HIDDEN, pauseWhenHidden);
-    // Слушатель — у всей игры, она живёт дольше сцены: при «заново» его надо снять.
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.HIDDEN, pauseWhenHidden));
+    const offPause = onPlatformPause(() => this.pauseForPlatform());
+    const offResume = onPlatformResume(() => this.resumeForPlatform());
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.game.events.off(Phaser.Core.Events.HIDDEN, pauseWhenHidden);
+      offPause();
+      offResume();
+    });
+  }
+
+  /** Пауза от площадки: экран паузы как у Esc; снимает её только площадка, а не первый клик игрока. */
+  private pauseForPlatform(): void {
+    if (this.isPaused) return; // игрок уже на паузе — её экран не трогаем
+    this.platformPaused = true;
+    this.pauseGame();
+  }
+
+  /** Продолжение от площадки: снимаем паузу, только если её ставила она. */
+  private resumeForPlatform(): void {
+    if (!this.platformPaused) return;
+    this.platformPaused = false;
+    this.resumeGame();
   }
 
   /** Esc или P: пауза с настройками или продолжить. Открытая панель действий закрывается первой. */
@@ -461,6 +517,7 @@ export class GameScene extends CollectorScene {
   private pauseGame(): void {
     if (this.isPaused || this.isRewinding || this.isGameOver) return;
     this.isPaused = true;
+    gameplayStop(); // площадка: игрок больше не играет (п.1.12)
     this.languageAtPause = lang();
     this.tweens.pauseAll();
     this.time.paused = true;
@@ -474,14 +531,16 @@ export class GameScene extends CollectorScene {
   private resumeGame(): void {
     if (!this.isPaused) return;
     this.isPaused = false;
+    this.platformPaused = false; // пауза снята (игроком или площадкой) — её больше нет
     this.pauseScreen.hide();
     this.settingsPanel.hide();
-    this.sfx.setPaused(false);
+    this.sfx.setPaused(this.audioMuted); // звук остаётся стоять, если окно без фокуса (п.1.3)
     this.time.paused = false;
     this.tweens.resumeAll();
     if (lang() !== this.languageAtPause) this.collector.flipNote(this.debt);
     this.refreshHud(); // на паузе приборы могли выключиться (телевизор закрыли, кнопки не нажимались) — снова включить
     this.pumpAchievements(); // пауза снята: очередь ачивок, что ждала под экраном паузы, доезжает до игрока
+    gameplayStart(); // площадка: игра снова идёт (п.1.12)
   }
 
   // ---------- Настройки: громкость звуков, громкость музыки, язык ----------

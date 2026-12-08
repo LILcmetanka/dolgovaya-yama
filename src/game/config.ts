@@ -11,11 +11,28 @@ export const VOID_BACKGROUND = '#' + VOID_COLOR.toString(16).padStart(6, '0');
 /** Окно тянут за край: пересчитываем вид, когда отпустили, а не на каждый пиксель. */
 const RESIZE_DEBOUNCE = 150;
 
+/**
+ * Портретная телефонная раскладка (этапы 1–6, ветка dev / feature/phone-portrait) — выключена.
+ * Публикация на Яндекс Играх ландшафтная: холст всегда 1920×1080, телефон в портрете видит экран
+ * «ПОВЕРНИ ТЕЛЕФОН» (parts/rotateHint.ts), а код портрета живёт на своей ветке и здесь не нужен.
+ * Флаг оставлен точкой включения: настоящая портретная ветка включается одной строкой вместе с phoneLayout.ts.
+ */
+export const ALLOW_PHONE_PORTRAIT = false;
+
+/**
+ * Телефон в портрете. Портрет выключен константой выше — всегда false; при включённом флаге это touch-only
+ * устройство с окном выше ширины (те же признаки, что у портретного вида на его ветке).
+ */
+function portraitWindow(): boolean {
+  if (!ALLOW_PHONE_PORTRAIT) return false;
+  return IS_TOUCH_ONLY && window.innerWidth < window.innerHeight;
+}
+
 export function createGame(parent: string): Phaser.Game {
   initMetrics(); // один раз на старте: номер счётчика и флаги init живут в metrics.ts
 
   // Телефон вид не расширяет: там холст остаётся 16:9 и вписывается в окно, как раньше (portraitHint, mobile-проверки).
-  const allowWide = !IS_TOUCH_ONLY;
+  const allowWide = !IS_TOUCH_ONLY && !portraitWindow();
   const start = initViewport(window.innerWidth, window.innerHeight, allowWide);
 
   const config: Phaser.Types.Core.GameConfig = {

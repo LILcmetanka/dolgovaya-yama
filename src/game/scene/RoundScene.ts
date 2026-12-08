@@ -49,6 +49,7 @@ import {
 } from '../items';
 import { t } from '../lang';
 import { jackpotWinFactor, keepsHammerAfter, skullCancelAllowed, startGridOf } from '../upgrades';
+import { gameplayStart } from '../yandex';
 import { RESCUE_SKULL_SHARE } from '../lastChance';
 import { machineAtRoundStart, machineSymbolAllowed, machineWinFactor, MACHINE_SWAP_CHANCE } from '../machines';
 import { phaseAt } from '../phases';
@@ -1290,6 +1291,7 @@ export abstract class RoundScene extends TutorialScene {
    * Амулеты: «Жадность» забирает прокрутки, «Бронежилет» снова готов.
    */
   protected startRound(): void {
+    gameplayStart(); // площадка: раунд пошёл, игрок снова играет (п.1.12)
     const ids = this.amuletIds();
     this.cigarettesThisRound = 0; // и сигареты тоже
     // Автомат сам редко меняется в начале раунда: первый раунд — всегда тот, что стоит с забега.
