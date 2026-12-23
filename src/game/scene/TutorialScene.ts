@@ -1,4 +1,6 @@
-import type { TextKey } from '../lang';
+import { t, type TextKey } from '../lang';
+import { GLASS } from '../layout';
+import { addText, IS_TOUCH_ONLY, LED_COLOR, POPUP_DEPTH } from '../theme';
 import { isActionsUnlocked, isTutorialDone, markDarknessDone, markTutorialDone, setTutorialStep, tutorialStep } from '../progress';
 import type { Grid } from '../rules';
 import {
@@ -56,6 +58,7 @@ export abstract class TutorialScene extends MachineScene {
   private talkToken = 0;
   private talkTimer: Phaser.Time.TimerEvent | null = null; // страховая задержка текущей речи
   private enterTimer: Phaser.Time.TimerEvent | null = null; // пауза перед текстом текущего бита
+  private firstHint: Phaser.GameObjects.Text[] = [];
   // Строки текущей речи — для смены языка на лету (toggleLanguage → relabelTutorialTexts). Пусто — заставки нет.
   protected talkLines: readonly TutorialLine[] = [];
   // Очередь коротких реплик Дилера (магазин, ранняя оплата): две реплики подряд не должны перекрыть друг друга.
@@ -81,6 +84,7 @@ export abstract class TutorialScene extends MachineScene {
     this.talkToken += 1; // и недоигранная речь тоже
     this.talkTimer = null;
     this.enterTimer = null;
+    this.firstHint = [];
   }
 
   /** Обучение идёт прямо сейчас: не пройдено, не закрыто в этом забеге и биты ещё есть. */
@@ -192,13 +196,12 @@ export abstract class TutorialScene extends MachineScene {
       this.spinsLeft = 1;
       this.panel.showSpinsLeft(this.spinsLeft);
     }
-    // После текста бит начинает ждать: рычага или «забрать». До этого ввод закрыт (tutorialBlocks).
-    // Текст уже погас сам (все биты идут цепочкой), поэтому экран в этот миг пуст — это и просил автор.
+    // У приветствия ввод открывается сразу, у остальных шагов после окончания текста.
     const next = (): void => {
       // Сцену проверяем по поколению, а не по scene.isActive(): в create() статус ещё CREATING, и в режиме wait
       // заставка зовёт done синхронно — проверка isActive съела бы первый бит после перезагрузки страницы.
       if (gen !== this.generation) return;
-      // Экран здесь не чистим: строки бита уже погасли по своим hold, а бит без нажатия (wait 'none') сам
+      // Экран здесь не чистим: приветствие снимет прокрутка, а бит без нажатия (wait 'none') сам
       // передаёт эстафету следующему: здесь ничего не нажимают. Фаза гасится заранее, чтобы пауза перед
       // следующим текстом не оставила рычаг живым.
       if (step.wait === 'none') {
@@ -219,6 +222,7 @@ export abstract class TutorialScene extends MachineScene {
     const start = (): void => {
       if (gen !== this.generation) return;
       this.tutorialTalk(step.lines, next, tutorialStepMode(step));
+      if (step.id === 'pull') this.showFirstHint();
     };
     const delay = step.pause ?? 0;
     if (delay <= 0) {
@@ -232,11 +236,27 @@ export abstract class TutorialScene extends MachineScene {
     });
   }
 
+  private showFirstHint(): void {
+    this.hideFirstHint();
+    const action = t(IS_TOUCH_ONLY ? 'tutTapLever' : 'tutPullLever');
+    this.firstHint = [
+      addText(this, GLASS.x, GLASS.y - 16, t('tutFirstGoal'), { fontSize: 22, color: '#fff3d6' }),
+      addText(this, GLASS.x, GLASS.y + 15, action, { fontSize: 24, fontStyle: 'bold', color: LED_COLOR }),
+    ];
+    for (const line of this.firstHint) line.setOrigin(0.5).setDepth(POPUP_DEPTH);
+  }
+
+  private hideFirstHint(): void {
+    for (const line of this.firstHint) line.destroy();
+    this.firstHint = [];
+  }
+
   /**
    * Снять речь обучения: строка и чёрная плашка (если ещё идут), их твины и таймеры гаснут, ввод снова свободен.
    * Запоздавшая речь прошлой сцены или прошлого бита зовёт свой done впустую — поколение речи уже другое.
    */
   private tutorialCancelTalk(): void {
+    this.hideFirstHint();
     this.talkToken += 1;
     this.talkTimer?.remove(false);
     this.talkTimer = null;
@@ -273,10 +293,8 @@ export abstract class TutorialScene extends MachineScene {
   }
 
   /**
-   * Текст бита на экране автомата: строки рисует «богатая» заставка (collector.showTutorialSequence — куски своих
-   * тонов, кегль 36), ввод всё это время закрыт. Интро говорит только цепочкой ('chain'): строки гаснут сами,
-   * экран остаётся пустым, и только потом бит начинает ждать рычага или «забрать» (DONTLIKE, 25.11).
-   * Режим 'wait' у двери остался, но обучение им больше не говорит.
+   * Текст на экране автомата: в режиме chain ввод закрыт до конца цепочки, в wait он
+   * открывается при появлении последней строки. Приветствие использует wait.
    * done придёт от заставки; защитный таймер зовёт его, если заставка почему-то не позвала (обучение не должно встать
    * намертво). Пустые строки — бит без текста, сразу дальше. Каждая речь получает своё поколение: если её сменила
    * другая (новый бит, новая дорожка), запоздавший done молчит и не переносит ввод на чужой бит.
@@ -313,6 +331,7 @@ export abstract class TutorialScene extends MachineScene {
     }
     this.busy = true;
     this.collector.showTutorialSequence(lines, finish, { mode, hold: TUTORIAL_LINE_HOLD, depth, keepScreen });
+    if (finished) return; // единственная строка wait уже открыла ввод синхронно
     // Страховка с запасом: в режиме wait последняя строка не считается (она висит, done зовётся сразу),
     // поэтому время речи считает один и тот же tutorialTalkTime, что и тест.
     this.talkTimer = this.time.delayedCall(tutorialTalkTime(lines, mode, TUTORIAL_LINE_HOLD) + TUTORIAL_GUARD_MS, finish);
@@ -333,7 +352,8 @@ export abstract class TutorialScene extends MachineScene {
    * перерисовывается своим relabelRescueTexts — чужой talkLines её трогать не должен.
    */
   protected relabelTutorialTexts(): void {
-    if (!this.busy) return;
+    if (this.firstHint.length) this.showFirstHint();
+    else if (!this.busy) return;
     this.collector.relabelTutorialSequence(this.talkLines);
   }
 
@@ -468,6 +488,7 @@ export abstract class TutorialScene extends MachineScene {
    */
   protected tutorialSpinStarted(): void {
     if (!this.tutorialActive() || this.tutorialPhase !== 'waitSpin') return;
+    this.hideFirstHint();
     this.collector.clearScreenSequence();
   }
 

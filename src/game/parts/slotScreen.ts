@@ -550,6 +550,10 @@ export class SlotScreen {
 
   /** Новость о фазе: на стекле красное «ФАЗА N» — по центру стекла. */
   announcePhase(number: number): void {
+    if (number === 3) {
+      this.newsOnGlass(t('phase3Choices'), GOLD_TEXT, '22px');
+      return;
+    }
     this.newsOnGlass(`${t('phase')} ${number}`, RED_TEXT, PHASE_FONT_SIZE, PHASE_TITLE_Y);
   }
 

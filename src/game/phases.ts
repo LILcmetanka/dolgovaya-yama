@@ -15,15 +15,18 @@ export interface Phase {
   bonusSpins: number; // параметр 2: столько прокруток добавляется в начале раунда
 }
 
-/** Все фазы по порядку. Фаза 1 ничего не меняет; числа фазы 2 — ручки в gameConfig.ts. */
+// Кассета доступна в магазине после третьего долга. В следующем раунде в сетку входит кубик Дилера.
+export const CASSETTE_DEBTS = 3;
+const laterBonuses = {
+  multiplierBonus: GAME_CONFIG.phase2MultiplierBonus,
+  bonusSpins: GAME_CONFIG.phase2BonusSpins,
+};
+
+/** Последняя стадия меняет доступные решения, но не начисляет бонус повторно. */
 export const PHASES: Phase[] = [
   { number: 1, fromDebts: 0, multiplierBonus: 0, bonusSpins: 0 },
-  {
-    number: 2,
-    fromDebts: GAME_CONFIG.phase2Debts, // после первого долга
-    multiplierBonus: GAME_CONFIG.phase2MultiplierBonus, // 0: шаг множителя 1, окно показывает ×1, ×2, ×3
-    bonusSpins: GAME_CONFIG.phase2BonusSpins, // +1 прокрутка в раунде вместо прежнего роста веса черепа
-  },
+  { number: 2, fromDebts: GAME_CONFIG.phase2Debts, ...laterBonuses },
+  { number: 3, fromDebts: CASSETTE_DEBTS, ...laterBonuses },
 ];
 
 /** Какая фаза идёт, когда закрыто closedDebts долгов: последняя из тех, что уже начались. */

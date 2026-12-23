@@ -8,6 +8,8 @@
  * id карты/действия и случайный id попытки (attempt): по нему события одного забега связываются между собой.
  */
 
+import { version } from '../../package.json';
+
 type Params = Record<string, string | number | boolean>;
 
 type Metrika = (id: number, method: 'reachGoal', goal: string, params: Params) => void;
@@ -15,8 +17,8 @@ type Metrika = (id: number, method: 'reachGoal', goal: string, params: Params) =
 /** Номер счётчика Яндекс Метрики. 0 — Метрика выключена; замените на номер счётчика. */
 const COUNTER_ID = 114661822;
 
-/** Версия игры в параметрах событий. Обновлять вместе с version в package.json. */
-export const GAME_VERSION = '0.5.0';
+/** Версия сборки в параметрах событий. */
+export const GAME_VERSION = version;
 
 /** Функция Метрики в окне: до загрузки tag.js — очередь вызовов, после — сама Метрика. */
 function getMetrika(): Metrika | undefined {

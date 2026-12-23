@@ -43,8 +43,8 @@ const MACH = await import('../src/game/machines.ts');
 /** Покупки из списка id по одному разу: так в тестах виднее, что именно взято. */
 const buy = (...ids) => Object.fromEntries(ids.map((id) => [id, 1]));
 
-test('пул: 39 улучшений с уникальными id, все однократные, кроме «Ещё копия» (×2)', () => {
-  assert.equal(UPG.UPGRADES.length, 39, 'первая партия 11 (28а), вторая 12 (28б), третья 10 (28в), четвёртая 6 (28г): №21, №46 и №47 удалены');
+test('пул: 38 улучшений с уникальными id, все однократные, кроме «Ещё копия» (×2)', () => {
+  assert.equal(UPG.UPGRADES.length, 38, 'партии по 11, 12, 9 и 6 улучшений');
   const ids = UPG.UPGRADES.map((upgrade) => upgrade.id);
   assert.equal(new Set(ids).size, ids.length, 'id не повторяются');
   for (const upgrade of UPG.UPGRADES) {
@@ -53,7 +53,7 @@ test('пул: 39 улучшений с уникальными id, все одн�
     assert.ok(['spins', 'debt', 'chips', 'tickets', 'items', 'amulets', 'grid', 'shop', 'tape', 'other'].includes(upgrade.group), `${upgrade.id}: известная группа`);
   }
   // Номера исходного списка: 1, 3, 4 (прокрутки), 6, 7, 8, 10 (долг), 12, 13, 14, 15 (фишки), 16, 17, 18 (билеты),
-  // 22–25 (предметы), 26–30 (амулеты), 31–35 (сетка), 36–40 (магазин), 42, 44, 45 (кассета), 48–50 (прочее).
+  // 22–25 (предметы), 26–30 (амулеты), 31–35 (сетка), 36 и 38–40 (магазин), 42, 44, 45 (кассета), 48–50 (прочее).
   // №21 «ещё место на полке», №46 «+5% рекорда» и №47 «билет за ачивку» удалены целиком.
   assert.deepEqual(
     ids,
@@ -64,7 +64,7 @@ test('пул: 39 улучшений с уникальными id, все одн�
       'item-price', 'item-clover-weight', 'item-cherry-weight', 'item-hammer-empty',
       'amulet-price', 'amulet-copy', 'amulet-first-socket', 'amulet-first-rare', 'amulet-survives-death',
       'grid-skull-share', 'grid-start-joker', 'grid-start-symbol', 'grid-jackpot', 'grid-blood-weight',
-      'shop-discount', 'shop-extra-row', 'shop-ticket-share', 'shop-amulet-chips', 'shop-gift-item',
+      'shop-discount', 'shop-ticket-share', 'shop-amulet-chips', 'shop-gift-item',
       'tape-keeps-streak', 'tape-free', 'tape-refund-tickets',
       'machine-no-swap', 'machine-start-pick', 'skull-cancel',
     ],
@@ -74,10 +74,10 @@ test('пул: 39 улучшений с уникальными id, все одн�
   assert.equal(UPG.UPGRADES.filter((upgrade) => upgrade.group === 'debt').length, 4, 'долгов 4');
   assert.equal(UPG.UPGRADES.filter((upgrade) => upgrade.group === 'chips').length, 4, 'фишек 4');
   assert.equal(UPG.UPGRADES.filter((upgrade) => upgrade.group === 'tickets').length, 3, 'билетов 3');
-  assert.equal(UPG.UPGRADES.filter((upgrade) => upgrade.group === 'items').length, 5, 'предметов 5');
+  assert.equal(UPG.UPGRADES.filter((upgrade) => upgrade.group === 'items').length, 4, 'предметов 4');
   assert.equal(UPG.UPGRADES.filter((upgrade) => upgrade.group === 'amulets').length, 5, 'амулетов 5');
   assert.equal(UPG.UPGRADES.filter((upgrade) => upgrade.group === 'grid').length, 5, 'сетки 5');
-  assert.equal(UPG.UPGRADES.filter((upgrade) => upgrade.group === 'shop').length, 5, 'магазина 5');
+  assert.equal(UPG.UPGRADES.filter((upgrade) => upgrade.group === 'shop').length, 4, 'магазина 4');
   assert.equal(UPG.UPGRADES.filter((upgrade) => upgrade.group === 'tape').length, 3, 'кассеты 3');
   assert.equal(UPG.UPGRADES.filter((upgrade) => upgrade.group === 'other').length, 3, 'прочего 3: №48–50');
 });
@@ -133,7 +133,7 @@ test('0 покупок — нейтральные числа: без улучш�
   assert.equal(effects.jackpotWinMul, 1, 'джекпот ×100');
   assert.equal(effects.bloodWeight, 0, 'вес крови обычный');
   assert.equal(effects.shopPriceMul, 1, 'цены магазина обычные');
-  assert.equal(effects.offerRows, 0, 'рядов в витрине три');
+  assert.equal(I.offerRowCount(), 3, 'рядов в витрине три');
   assert.equal(effects.ticketShareStart, I.TICKET_SHARE_START, 'первый билет — 40% банка');
   assert.equal(effects.miniCasePriceMul, 1, 'мини-чемодан за фишки по обычной цене');
   assert.equal(effects.freeItemFirstShop, false, 'подарка нет');
@@ -271,7 +271,7 @@ test('вторая партия (билеты, предметы, амулеты)
 });
 
 test('третья партия (28в): сетка и магазин — числа и поведение', () => {
-  const effects = UPG.upgradeEffects(buy('grid-skull-share', 'grid-start-joker', 'grid-start-symbol', 'grid-jackpot', 'grid-blood-weight', 'shop-discount', 'shop-extra-row', 'shop-ticket-share', 'shop-amulet-chips', 'shop-gift-item'));
+  const effects = UPG.upgradeEffects(buy('grid-skull-share', 'grid-start-joker', 'grid-start-symbol', 'grid-jackpot', 'grid-blood-weight', 'shop-discount', 'shop-ticket-share', 'shop-amulet-chips', 'shop-gift-item'));
   const cigar = I.ITEMS.find((item) => item.id === 'cigarette');
 
   // №31: доля черепов ниже ровно на 1 п.п. — тем же множителем, каким её двигают сделки и колокольчик.
@@ -319,11 +319,11 @@ test('третья партия (28в): сетка и магазин — чис�
   assert.equal(I.itemPrice(cigar, 540, 0.8 * effects.shopPriceMul), 155, '0,8 × 0,9 = 0,72 → 155');
   assert.equal(I.itemPrice(cigar, 10, effects.shopPriceMul), 5, 'не ниже 5 фишек');
 
-  // №37: витрина на ряд длиннее, но больше предметов, чем есть в игре, не выложить.
-  assert.equal(I.offerRowCount(effects.offerRows), 4, 'три ряда + 1');
+  // Старый бонус №37 не должен расширять витрину даже в сохранении со старым id.
+  assert.equal('offerRows' in UPG.upgradeEffects(buy('shop-extra-row')), false);
   assert.equal(I.offerRowCount(0), 3, 'без №37 — три');
   assert.equal(I.offerRowCount(99), I.ITEMS.length, 'больше пула не бывает');
-  assert.equal(I.randomOffer(10, () => true, I.offerRowCount(effects.offerRows)).length, 4, 'в витрине четыре предмета');
+  assert.equal(I.randomOffer(10, () => true).length, 3, 'в витрине три предмета');
 
   // №38: первый билет — 30% банка, шаг роста прежний, округление и минимум 5 фишек те же.
   assert.equal(effects.ticketShareStart, 0.3, 'доля первого билета 30%');
@@ -415,7 +415,7 @@ test('четвёртая партия (28г): прочее — автомат и
   assert.equal(S.skullCancelUsedOf({}, true), true, 'текущий флаг важнее плёнки');
 });
 
-test('все 39 покупок сразу: прибавки складываются, множители перемножаются', () => {
+test('все 38 покупок сразу: прибавки складываются, множители перемножаются', () => {
   const all = buy(...UPG.UPGRADES.map((upgrade) => upgrade.id));
   const effects = UPG.upgradeEffects(all);  assert.equal(effects.firstRoundSpins, 1, 'одна прокрутка');
   assert.equal(effects.spinCapBonus, 2, 'два к потолку');
@@ -449,7 +449,7 @@ test('все 39 покупок сразу: прибавки складывают
   assert.equal(effects.jackpotWinMul, 1.2, 'джекпот ×120');
   assert.equal(effects.bloodWeight, 2, 'кровь +2');
   assert.equal(effects.shopPriceMul, 0.9, 'магазин −10%');
-  assert.equal(effects.offerRows, 1, 'на ряд больше');
+  assert.equal('offerRows' in effects, false, 'улучшения не меняют число рядов');
   assert.equal(effects.ticketShareStart, 0.3, 'первый билет — 30%');
   assert.equal(effects.miniCasePriceMul, 0.5, 'мини-чемодан вдвое дешевле');
   assert.equal(effects.freeItemFirstShop, true, 'подарок в первом магазине');
@@ -462,10 +462,10 @@ test('все 39 покупок сразу: прибавки складывают
   assert.equal(effects.skullCancelOnce, true, 'череп можно отменить');
 });
 
-test('пул: ровно 40 улучшений, и у эффектов столько же полей', () => {
-  // Заслон от недоделанной партии: если в пуле снова 34 или вернули №46/№47, тест выше станет короче и это заметно здесь.
-  assert.equal(UPG.UPGRADES.length, 40, 'в пуле 40 улучшений');
-  assert.equal(Object.keys(UPG.upgradeEffects(buy(...UPG.UPGRADES.map((upgrade) => upgrade.id)))).length, 40, 'у эффектов 40 полей');
+test('пул: у эффектов столько же полей, сколько доступных улучшений', () => {
+  const all = UPG.upgradeEffects(buy(...UPG.UPGRADES.map((upgrade) => upgrade.id)));
+  assert.equal(Object.keys(all).length, UPG.UPGRADES.length);
+  assert.deepEqual(Object.keys(all).sort(), Object.keys(UPG.upgradeEffects({})).sort());
 });
 
 test('мусор в покупках не ломает числа: чужие id и глупости считаются как «не брали»', () => {

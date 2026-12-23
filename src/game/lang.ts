@@ -35,6 +35,10 @@ const TEXTS = {
     en: 'That much of the machine is 💀. The share grows every round; 🧄 halves it until the round ends',
   },
   phase2Title: { ru: 'Фаза 2', en: 'Phase 2' },
+  phase3Choices: {
+    ru: 'ФАЗА 3: кассета или другие покупки?\nСделка Дилера: взять или отказаться?',
+    en: 'PHASE 3: rewind tape or other items?\nDealer offer: accept or decline?',
+  },
   // Подсказка к знаку фазы 2: знак ×▲ автор убрал (DONTLIKE б.1), поэтому сейчас эти две строки нигде не показываются.
   // Оставлены резервом: вернуть знак в PHASE_SIGNS — и подсказка снова заработает, тексты готовы.
   phase2What: {
@@ -447,7 +451,9 @@ const TEXTS = {
   // ---------- Обучение текстами (шаг «обучение») ----------
   // Новый сценарий интро (шаг 46б): 10 битов Диллера, строки короткие — по 2–4 слова, как автор и просил.
   tutWhatLooking: { ru: 'Что смотришь?', en: 'What are you looking at?' },
-  tutPullLever: { ru: 'Дергай рычаг', en: 'Pull the lever' },
+  tutFirstGoal: { ru: 'Копи миллион, выплачивая долги', en: 'Pay your debts and save a million' },
+  tutPullLever: { ru: 'Дёрни рычаг или нажми пробел', en: 'Pull the lever or press Space' },
+  tutTapLever: { ru: 'Коснись красного рычага', en: 'Tap the red lever' },
   tutTryAgain: { ru: 'Попробуй ещё раз', en: 'Try again' },
   tutTakePot: { ru: 'Забери кон', en: 'Take the pot' },
   tutSpinFurther: { ru: 'Крути дальше', en: 'Spin further' },
@@ -624,4 +630,3 @@ export function socketWord(count: number): string {
 export function formatChips(value: number, separator = ' '): string {
   return String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, separator);
 }
-

@@ -26,7 +26,7 @@ import { drawMachineBody, drawRoom } from './decor';
 import { DEV_CHIPS, DEV_TICKETS, isDevMode } from './devmode';
 import { amuletKey, itemKey, machineKey, see } from './codex';
 import { lang, t, toggleLang, type Lang, type TextKey } from './lang';
-import { BODY, LEVER_GLOW, NOTE, WALL_PANEL, ZOOM } from './layout';
+import { BODY, GAME_HEIGHT, GAME_WIDTH, LEVER_GLOW, NOTE, setRenderHeight, WALL_PANEL, ZOOM } from './layout';
 import { memoryOptions } from './memory';
 import { isActionsUnlocked } from './progress';
 import { ActionBoard } from './parts/actionBoard';
@@ -327,6 +327,13 @@ export class GameScene extends CollectorScene {
     }
     this.panel.callLever(); // новый забег: пока ни разу не крутил — рычаг зовёт (после отката кассетой он не нужен)
     this.tutorialOnRunStart(); // обучение текстами (TutorialScene): первый забег новичка начинается с интро
+    const whenPlayable = (): void => {
+      if (!this.canAct() || !this.tutorialCanSpin()) return;
+      this.events.off(Phaser.Scenes.Events.POST_UPDATE, whenPlayable);
+      this.trackReady();
+    };
+    this.events.on(Phaser.Scenes.Events.POST_UPDATE, whenPlayable);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.events.off(Phaser.Scenes.Events.POST_UPDATE, whenPlayable));
   }
 
   /**
@@ -408,7 +415,38 @@ export class GameScene extends CollectorScene {
    * а вещи, приклеенные к экрану (setScrollFactor(0)), стоят в координатах вида.
    */
   private setupCamera(): void {
+    setRenderHeight(this.scale.height);
     this.cameras.main.setOrigin(0, 0).setZoom(ZOOM).setScroll(0, 0);
+    if (this.scale.height !== GAME_HEIGHT) return;
+
+    // Время Phaser сглаживается на медленных машинах. Измеряем реальные интервалы
+    // между кадрами, исключая загрузку, паузу, скрытую вкладку и единичные рывки.
+    const slowFrameMs = 1000 / 16;
+    const sampleSize = 16;
+    const maxIntervalMs = 3 * slowFrameMs;
+    let previous: number | undefined;
+    let totalMs = 0;
+    let count = 0;
+    const measure = (): void => {
+      if (this.isPaused || document.hidden) {
+        previous = undefined;
+        totalMs = count = 0;
+        return;
+      }
+      const now = performance.now();
+      const last = previous;
+      previous = now;
+      if (last === undefined) return;
+      totalMs += Math.min(now - last, maxIntervalMs);
+      if (++count < sampleSize) return;
+      this.events.off(Phaser.Scenes.Events.POST_UPDATE, measure);
+      if (totalMs / sampleSize <= slowFrameMs) return;
+      this.scale.setGameSize(GAME_WIDTH / 2, GAME_HEIGHT / 2);
+      setRenderHeight(this.scale.height);
+      this.cameras.main.setZoom(ZOOM);
+    };
+    this.events.on(Phaser.Scenes.Events.POST_UPDATE, measure);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.events.off(Phaser.Scenes.Events.POST_UPDATE, measure));
   }
 
   /**

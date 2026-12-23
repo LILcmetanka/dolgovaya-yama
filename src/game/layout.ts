@@ -23,8 +23,12 @@ export const CENTER_Y = 320;
 export const GAME_WIDTH = 1920;
 export const GAME_HEIGHT = 1080;
 export const VIEW_HEIGHT = 640; // высота вида в единицах раскладки
-export const ZOOM = GAME_HEIGHT / VIEW_HEIGHT; // 1,6875
-export const VIEW_WIDTH = GAME_WIDTH / ZOOM; // ~1138
+// Камера и пересчёт координат подсказок используют один масштаб, в том числе после смены разрешения.
+export let ZOOM = GAME_HEIGHT / VIEW_HEIGHT;
+export function setRenderHeight(height: number): void {
+  ZOOM = height / VIEW_HEIGHT;
+}
+export const VIEW_WIDTH = GAME_WIDTH * VIEW_HEIGHT / GAME_HEIGHT; // ~1138
 export const VIEW_CENTER_X = VIEW_WIDTH / 2; // середина вида — для вещей, приклеенных к экрану (setScrollFactor(0))
 
 // Сетка 5×3.

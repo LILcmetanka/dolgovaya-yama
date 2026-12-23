@@ -114,7 +114,7 @@ export function lineHoldFor(text: string, fallback: number): number {
 /**
  * Сколько идёт речь из строк. chain — как старая заставка: каждая строка держится и гаснет, между строками пауза.
  * wait — последняя строка остаётся висеть, поэтому её hold не считается: done зовётся сразу после её появления.
- * Обучение теперь говорит только цепочкой (tutorialStepMode), режим wait остался дверью заставки.
+ * У приветствия одна строка в режиме wait, поэтому первый ход доступен сразу.
  */
 export function tutorialTalkTime(lines: readonly TutorialLine[], mode: 'chain' | 'wait', fallback: number): number {
   if (lines.length === 0) return 0;
@@ -178,7 +178,7 @@ export function tutorialGrid(kind: TutorialSpin): Grid {
  */
 export function introSteps(): readonly IntroStep[] {
   return [
-    { id: 'pull', lines: [{ key: 'tutWhatLooking' }, { key: 'tutPullLever' }], wait: 'spin', spin: 'empty' },
+    { id: 'pull', lines: [{ key: 'tutWhatLooking' }], wait: 'spin', spin: 'empty' },
     { id: 'again', lines: [{ key: 'tutTryAgain' }], wait: 'spin', spin: 'pattern', pause: TUTORIAL_AFTER_SPIN },
     { id: 'take', lines: [{ key: 'tutTakePot' }], wait: 'take', pause: TUTORIAL_AFTER_SPIN, pulseTake: true },
     { id: 'lever', lines: [{ key: 'tutSpinFurther' }], wait: 'spin', spin: 'pattern' },
@@ -236,15 +236,9 @@ export function introSteps(): readonly IntroStep[] {
   ];
 }
 
-/**
- * Режим заставки бита. Раньше бит, ждавший рычага или «забрать», оставлял последнюю строку висеть (wait) — её
- * снимало действие игрока. Автор передумал (DONTLIKE, 25.11): текст должен догаснуть сам через несколько секунд,
- * иначе непонятно, что делать, — поэтому все биты идут цепочкой (chain). Строки гаснут по своим hold, экран
- * остаётся пустым, и только потом бит начинает ждать рычага или «забрать». Режим wait у заставки остался,
- * но обучение им больше не говорит.
- */
-export function tutorialStepMode(_step: IntroStep): 'chain' | 'wait' {
-  return 'chain';
+/** Приветствие снимает первый ход. Остальные реплики гаснут сами до открытия ввода. */
+export function tutorialStepMode(step: IntroStep): 'chain' | 'wait' {
+  return step.id === 'pull' ? 'wait' : 'chain';
 }
 
 /**

@@ -1,5 +1,5 @@
 // Тесты правил страховки и долга (node --test). Без Phaser и DOM.
-// Запуск: npm run test:achievements (загрузчик TypeScript — .claude/skills/next-step/ts-resolve.mjs).
+// Запуск: npm run test:achievements.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,6 +8,15 @@ const RULES = await import('../src/game/rules.ts');
 const AMULETS = await import('../src/game/amulets.ts');
 const { skullShareOf, symbolWeightOf } = await import('../src/game/skullShare.ts');
 const { noEffects } = await import('../src/game/items.ts');
+const { phaseAt } = await import('../src/game/phases.ts');
+
+test('фазы: пороги долгов, откат и новый забег без повторной выдачи бонуса', () => {
+  const stages = [0, 1, 2, 3, 5, 3, 2, 0].map(phaseAt);
+  assert.deepEqual(stages.map(p => p.number), [1, 2, 2, 3, 3, 3, 2, 1]);
+  assert.deepEqual(stages.map(p => p.bonusSpins), [0, 1, 1, 1, 1, 1, 1, 0]);
+  assert.equal(phaseAt(3).multiplierBonus, phaseAt(2).multiplierBonus);
+  assert.equal(RULES.symbolsUnlockedAt(4).some(s => s.id === 'dice'), true);
+});
 
 test('страховка: сработок в раунде — по числу копий, за каждую 75% сгоревшего', () => {
   assert.equal(AMULETS.insuranceRefund(1000, ['insurance'], 0), 750, 'одна копия, 0 сработок');

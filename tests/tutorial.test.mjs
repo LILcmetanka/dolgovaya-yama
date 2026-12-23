@@ -1,7 +1,7 @@
 // Тесты обучения текстами (партия 1): тексты дорожек, сетки интро и порядок битов; в конце — прогресс обучения
 // (чтение сохранения, слияние вкладок, шаги дорожек). Сетки считаем настоящим evaluateGrid: обучающий «долг»
 // обязан покрывать первый долг, иначе он бесполезен.
-// Без Phaser и DOM. Запуск: npm run test:achievements (загрузчик TypeScript — .claude/skills/next-step/ts-resolve.mjs).
+// Без Phaser и DOM. Запуск: npm run test:achievements.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -56,21 +56,25 @@ test('дорожки текстов непустые, интро непусто�
     if (step.id !== steps[steps.length - 1].id) assert.ok(step.lines.length > 0, `бит ${step.id}: строки есть`);
   }
   assert.equal(steps[steps.length - 1].lines.length, 0, 'последний бит — без строк');
-  for (const [name, track] of [['DEATH_LINES', TUT.DEATH_LINES], ['RESCUE_WIN_LINES', TUT.RESCUE_WIN_LINES], ['DEATH_SCREEN_LINES', TUT.DEATH_SCREEN_LINES], ['ACTIONS_LINES', TUT.ACTIONS_LINES]]) {
+  for (const [name, track] of [['RESCUE_WIN_LINES', TUT.RESCUE_WIN_LINES], ['DEATH_SCREEN_LINES', TUT.DEATH_SCREEN_LINES]]) {
     assert.ok(Array.isArray(track) && track.length > 0, `${name} непустой`);
     for (const key of track) assert.equal(typeof key, 'string', `${name}: ключ — строка`);
   }
-  assert.ok(Array.isArray(TUT.MONEY_LINES) && TUT.MONEY_LINES.length > 0, 'MONEY_LINES непустой');
+  for (const track of [TUT.MONEY_LINES, TUT.DEATH_LINES, TUT.ACTIONS_LINES]) {
+    assert.ok(Array.isArray(track) && track.length > 0);
+    for (const line of track) assert.ok(TUT.tutorialLineText(line).trim().length > 0);
+  }
 });
 
 test('все ключи обучения есть в lang: t() знает каждую надпись', () => {
   const keys = [
     ...keysOfLines(TUT.introSteps().flatMap((step) => step.lines)),
     ...keysOfLines(TUT.MONEY_LINES),
-    ...TUT.DEATH_LINES,
+    ...keysOfLines(TUT.DEATH_LINES),
     ...TUT.RESCUE_WIN_LINES,
     ...TUT.DEATH_SCREEN_LINES,
-    ...TUT.ACTIONS_LINES,
+    ...keysOfLines(TUT.ACTIONS_LINES),
+    'tutFirstGoal', 'tutPullLever', 'tutTapLever',
   ];
   assert.ok(keys.length > 0, 'ключи есть');
   for (const key of keys) {
@@ -82,12 +86,12 @@ test('все ключи обучения есть в lang: t() знает каж
 
 test('дорожка смерти: семь строк в порядке сценария автора', () => {
   assert.deepEqual(TUT.DEATH_SCREEN_LINES, [
-    'tutDeathWhat',
-    'tutDeathSurprised',
-    'tutDeathAlive',
-    'tutDeathPick',
-    'tutDeathSomeday',
-    'tutDeathGoal',
+    'tutDeathIsItAll',
+    'tutDeathNo',
+    'tutDeathBeginning',
+    'tutDeathPickUpgrade',
+    'tutDeathMaybe',
+    'tutDeathMillion',
     'tutDeathLuck',
   ]);
 });
@@ -117,24 +121,29 @@ test('биты интро: 10 штук, id без повторов, черепа
   const takes = steps.filter((step) => step.wait === 'take');
   assert.equal(takes.length, 1, '«забрать» бит один');
   assert.equal(takes[0].id, 'take', 'и это take');
-  // Режим заставки: биты, ждущие рычага или «забрать», оставляют последнюю строку висеть.
-  for (const step of steps) {
-    assert.equal(TUT.tutorialStepMode(step), step.wait === 'none' ? 'chain' : 'wait', `бит ${step.id}: режим заставки от wait`);
-  }
+  for (const step of steps.slice(1)) assert.equal(TUT.tutorialStepMode(step), 'chain', step.id);
 });
 
-test('записка с долгом открывается на take, тьма гаснет на tv, полка — на places', () => {
+test('приветствие остаётся до прокрутки, но не задерживает первый ход', () => {
+  const [first] = TUT.introSteps();
+  assert.equal(first.wait, 'spin');
+  assert.equal(first.pause ?? 0, 0);
+  assert.deepEqual(keysOfLines(first.lines), ['tutWhatLooking']);
+  assert.equal(TUT.tutorialTalkTime(first.lines, TUT.tutorialStepMode(first), 2000), 0);
+});
+
+test('записка с долгом открывается на debt, тьма гаснет на tv, полка на places', () => {
   const steps = TUT.introSteps();
   // Сцена больше не хранит номера битов числом: она ищет их в данных — openNote, clearDark и id 'places'.
   // Тест проверяет те же признаки, а не копии чисел: поменяли порядок битов — сцена и тест читают одно место.
   const noteSteps = steps.filter((step) => step.openNote).map((step) => step.id);
-  assert.deepEqual(noteSteps, ['take'], 'openNote ровно у одного бита — «Забери кон»');
+  assert.deepEqual(noteSteps, ['debt'], 'записка открывается с объяснением долга');
   const pulseSteps = steps.filter((step) => step.pulseTake).map((step) => step.id);
   assert.deepEqual(pulseSteps, ['take'], 'подсветка «забрать» тоже только на take');
   const darkOffSteps = steps.filter((step) => step.clearDark).map((step) => step.id);
   assert.deepEqual(darkOffSteps, ['tv'], 'тьма гаснет ровно на одном бите — «Это монитор»');
   const take = steps.find((step) => step.id === 'take');
-  assert.ok(take && take.pause === TUT.TUTORIAL_AFTER_SPIN, 'записка ждёт паузу после прокрутки, а не проступает сразу');
+  assert.ok(take && take.pause === TUT.TUTORIAL_AFTER_SPIN, 'предложение забрать кон ждёт паузу после прокрутки');
   assert.equal(steps.filter((step) => step.id === 'places').length, 1, 'бит «Это ящики» один — по его id сцена открывает полку');
 });
 
@@ -185,10 +194,10 @@ test('дорожка денег: семь строк, ФИШКИ белые, Б�
 // ---------- Богатый текст ----------
 
 test('{ key } и { parts } дают одинаковый текст для простого случая', () => {
-  const byKey = TUT.tutorialLineText({ key: 'tutDeathWhat' });
+  const byKey = TUT.tutorialLineText({ key: 'tutWhatQ' });
   const byParts = TUT.tutorialLineText({ parts: [{ literal: 'Что' }, { literal: '?' }] });
   assert.equal(byParts, byKey, 'куски склеиваются в ту же строку');
-  assert.equal(byKey, LANG.t('tutDeathWhat'), 'ключ переводится тем же t()');
+  assert.equal(byKey, LANG.t('tutWhatQ'), 'ключ переводится тем же t()');
 });
 
 test('тона: у куска свой тон, по умолчанию normal; цвета — из theme.ts', () => {
@@ -226,8 +235,7 @@ test('words с именем предмета склеиваются через �
 
 test('старый формат { key } из introSteps читается по-прежнему', () => {
   const first = TUT.introSteps()[0];
-  assert.equal(first.lines.length, 2, 'у первого бита две строки: «Что смотришь?» и «Дергай рычаг»');
-  assert.deepEqual(first.lines.map((line) => line.key), ['tutWhatLooking', 'tutPullLever'], 'строки — по сценарию');
+  assert.deepEqual(first.lines, [{ key: 'tutWhatLooking' }], 'управление показано отдельно от речи');
   assert.equal(TUT.tutorialLineText(first.lines[0]), LANG.t('tutWhatLooking'), 'ключ старого формата переводится');
 });
 
@@ -285,7 +293,7 @@ test('сетка debt: покрывает первый долг даже при 
  * проверяется своей копией модуля (`?case=N`): так видно ровно то, что увидит игрок после обновления игры.
  */
 const STORE_KEY = 'dolgovaya-yama-progress';
-const TRACKS = ['intro', 'death', 'rescueWin', 'actions', 'money'];
+const TRACKS = ['intro', 'death', 'rescueWin', 'actions', 'money', 'shopEmpty', 'firstItem', 'firstAmulet', 'earlyPay'];
 let progressCopy = 0;
 
 /** Заглушка localStorage (как в memory.test.mjs) с сохранением saved под ключом прогресса; вернёт хранилище. */
@@ -316,12 +324,12 @@ test('старое сохранение {tutorialDone: true}: тьма прой�
   const { PROGRESS } = await loadProgress({ tutorialDone: true });
   assert.equal(PROGRESS.isTutorialDone(), true, 'мастер-флаг читается');
   assert.equal(PROGRESS.isDarknessDone(), true, 'старый мастер-флаг значит и «тьма погашена»');
-  assert.deepEqual(TRACKS.map((track) => PROGRESS.tutorialStep(track)), [0, 0, 0, 0, 0], 'дорожки не начаты, деньги тоже');
+  assert.deepEqual(TRACKS.map((track) => PROGRESS.tutorialStep(track)), TRACKS.map(() => 0), 'дорожки не начаты');
 });
 
 test('мусор в tutorial: строки, дроби, минус и чужие ключи отбрасываются', async () => {
   const { PROGRESS, store } = await loadProgress({ tutorial: { intro: '4', death: 2.5, rescueWin: -3, actions: 7, unknown: 9 } });
-  assert.deepEqual(TRACKS.map((track) => PROGRESS.tutorialStep(track)), [0, 0, 0, 7, 0], 'из мусора выжило только целое ≥ 1');
+  assert.deepEqual(TRACKS.map((track) => PROGRESS.tutorialStep(track)), TRACKS.map(track => track === 'actions' ? 7 : 0), 'из мусора выжило только целое ≥ 1');
   PROGRESS.setTutorialStep('death', 1); // запись после чтения: по ней видно, что попадает в сохранение
   assert.deepEqual(Object.keys(savedProgress(store).tutorial).sort(), [...TRACKS].sort(), 'чужой ключ unknown в сохранение не вернулся');
 });

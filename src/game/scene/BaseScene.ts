@@ -8,7 +8,7 @@ import { CHIP_GOAL } from '../gameConfig';
 import { garlicOn, noEffects, START_SLOTS, type Item, type ItemEffects, type ShopItem } from '../items';
 import { formatChips, t } from '../lang';
 import { newAttemptId, track } from '../metrics';
-import { PHASES, type Phase } from '../phases';
+import { CASSETTE_DEBTS, PHASES, type Phase } from '../phases';
 import type { MachineId } from '../machines';
 import type { Pattern } from '../patterns';
 import { beginRun, grantAchievement, hasPattern, isActionsUnlocked, markDarknessDone, markPatternOpen, markTutorialDone, nextRunMemory, openedPatterns, purchasedUpgrades, runNumber } from '../progress';
@@ -217,6 +217,7 @@ export abstract class BaseScene extends Phaser.Scene {
   protected runStartedAt = 0; // когда начался забег (Date.now): от него считается seconds в событиях
   protected runSource: 'new' | 'after_death' = 'new'; // первый забег игрока или уже после смерти
   private isFirstSpinTracked = false; // game_start уже отправлен в этом забеге
+  private readyAt: number | null = null;
   private isPhase2Tracked = false; // phase_2_reached уже отправлен в этом забеге
 
   // Звук создаётся один раз вместе со сценой и живёт весь сеанс: при scene.restart() он тот же (аудиоконтекстов в браузере мало).
@@ -355,6 +356,7 @@ export abstract class BaseScene extends Phaser.Scene {
     this.runStartedAt = Date.now();
     this.runSource = this.runsPlayed > 1 ? 'after_death' : 'new';
     this.isFirstSpinTracked = false;
+    this.readyAt = null;
     this.isPhase2Tracked = false;
   }
 
@@ -368,12 +370,21 @@ export abstract class BaseScene extends Phaser.Scene {
     return Math.max(0, Math.round((Date.now() - this.runStartedAt) / 1000));
   }
 
-  /** Первая прокрутка забега: один раз за забег — game_start. Зовёт RoundScene.spin. */
+  /** Стартовые выборы завершены, рычаг доступен. Откат не создаёт новую попытку. */
+  protected trackReady(): void {
+    if (this.readyAt !== null) return;
+    this.readyAt = performance.now();
+    this.trackEvent('game_ready', { source: this.runSource });
+  }
+
+  /** Первый принятый ввод может прийти до первого POST_UPDATE. */
   protected trackRunStart(): void {
     if (this.isFirstSpinTracked) return;
+    this.trackReady();
     this.isFirstSpinTracked = true;
+    const first_spin_ms = Math.round(performance.now() - this.readyAt!);
     const upgrades = Object.values(this.upgrades).reduce<number>((sum, count) => sum + (count ?? 0), 0);
-    this.trackEvent('game_start', { round: 1, upgrades, source: this.runSource });
+    this.trackEvent('game_start', { round: 1, upgrades, source: this.runSource, first_spin_ms });
   }
 
   /** Впервые в забеге началась фаза 2: один раз за забег — phase_2_reached. Зовёт PhaseScene.checkPhase. */
@@ -868,7 +879,7 @@ export abstract class BaseScene extends Phaser.Scene {
 
   /** Кассета и видеомагнитофон открыты: закрыто три долга. */
   protected cassetteUnlocked(): boolean {
-    return this.closedDebts() >= 3;
+    return this.closedDebts() >= CASSETTE_DEBTS;
   }
 
   /** Новый рекорд сохраняем сразу, как только закрыто больше долгов, чем в лучшей игре. */
