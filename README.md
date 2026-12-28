@@ -4,6 +4,8 @@
 
 **Играть онлайн:** https://lilcmetanka.github.io/dolgovaya-yama/
 
+**ВК Игры:** https://vk.com/app55002451 (приложение 55002451, настройка и проверки 28.12.2026: [docs/VK_GAMES.md](./docs/VK_GAMES.md))
+
 Учебный проект курса «Проектирование и разработка игровых приложений»: практика №1 — gray-box прототип ([задание](./ASSIGNMENT_01.md)), ДЗ №2 — пауза, фазы, настройки и [схема архитектуры](./ARCHITECTURE.md). TypeScript + Phaser 4 + Vite.
 
 ## Как играть
