@@ -63,6 +63,7 @@ import { isPaying, SPINS_PER_ROUND, SYMBOLS, weightsForRound, type SlotSymbol } 
 import type { RunSave } from './save';
 import { getVolumes, isSilent, setVolume, toggleSound, volumeShare, type VolumeKind } from './settings';
 import { ACTION_ICONS, GOLD_TEXT } from './theme';
+import { onPlatformPause } from './vk';
 
 // Клавиши 1–9 и 0: в игре 1–8 — места на полке (работают только открытые, всего их MAX_SLOTS); в магазине 1–3 — ряды торгового автомата, 4–5 — маленький автомат
 // (место на полке и гнездо), 6–8 — места витрины амулетов, 9 — свободна (лишнего ряда витрины больше нет), 0 — барабан.
@@ -465,12 +466,17 @@ export class GameScene extends CollectorScene {
 
   // ---------- Пауза ----------
 
-  /** Ушёл с вкладки или свернул браузер — игра сама встаёт на паузу: вернёшься — ничего не пропустил. */
+  /** Ушёл с вкладки или свернул браузер - игра сама встаёт на паузу: вернёшься - ничего не пропустил. */
   private setupPause(): void {
     const pauseWhenHidden = (): void => this.pauseGame();
     this.game.events.on(Phaser.Core.Events.HIDDEN, pauseWhenHidden);
-    // Слушатель — у всей игры, она живёт дольше сцены: при «заново» его надо снять.
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.HIDDEN, pauseWhenHidden));
+    // ВК Игры присылают сворачивание отдельным событием: в WebView оно не всегда доходит как HIDDEN.
+    const offPlatformPause = onPlatformPause(() => this.pauseGame());
+    // Слушатель - у всей игры, она живёт дольше сцены: при «заново» его надо снять.
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.game.events.off(Phaser.Core.Events.HIDDEN, pauseWhenHidden);
+      offPlatformPause();
+    });
   }
 
   /** Esc или P: пауза с настройками или продолжить. Открытая панель действий закрывается первой. */
