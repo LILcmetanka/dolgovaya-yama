@@ -7,14 +7,19 @@ import { ROOM_COLOR } from './theme';
 /** Цвет тона комнаты строкой для CSS/Phaser: '#241a0b'. */
 export const ROOM_BACKGROUND = '#' + ROOM_COLOR.toString(16).padStart(6, '0');
 
-export function createGame(parent: string): Phaser.Game {
+export function createGame(parent: string, lowRes = false): Phaser.Game {
   initMetrics(); // один раз на старте: номер счётчика и флаги init живут в metrics.ts
+
+  // На мобильных ВК сразу облегчённый рендер 960×540: в приложении на телефоне 1920×1080 подлагивал.
+  // На ПК, на GitHub Pages и локально остаётся 1920×1080. Раскладка и камера считают масштаб от высоты (layout.ts).
+  const width = lowRes ? GAME_WIDTH / 2 : GAME_WIDTH;
+  const height = lowRes ? GAME_HEIGHT / 2 : GAME_HEIGHT;
 
   const config: Phaser.Types.Core.GameConfig = {
     type: Phaser.AUTO,
     parent,
-    width: GAME_WIDTH, // Full HD: камера увеличивает раскладку (layout.ts, ZOOM)
-    height: GAME_HEIGHT,
+    width,
+    height,
     // Поля вокруг картинки — тон комнаты, а не чёрные полосы: на телефоне боком их видно по краям.
     backgroundColor: ROOM_BACKGROUND,
     scene: [GameScene],

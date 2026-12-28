@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-const { isVkLaunch, vkLanguage } = await import('../src/game/vkParams.ts');
+const { isVkLaunch, vkLanguage, isVkMobile } = await import('../src/game/vkParams.ts');
 
 test('запуск ВК: vk_app_id в query или hash, обычная страница - нет', () => {
   assert.equal(isVkLaunch('?vk_app_id=123', ''), true);
@@ -20,4 +20,15 @@ test('язык ВК: ru и en из query или hash, остальные - null'
   assert.equal(vkLanguage('?vk_language=en', '#vk_language=ru'), 'en', 'query важнее hash');
   assert.equal(vkLanguage('?vk_language=uk', ''), null);
   assert.equal(vkLanguage('', ''), null);
+});
+
+test('мобильная платформа ВК: mobile_* - true, ПК и внешние - false', () => {
+  assert.equal(isVkMobile('?vk_app_id=1&vk_platform=mobile_iphone', ''), true);
+  assert.equal(isVkMobile('', '#vk_platform=mobile_android&vk_app_id=1'), true);
+  assert.equal(isVkMobile('?vk_app_id=1&vk_platform=mobile_web', ''), true);
+  assert.equal(isVkMobile('?vk_app_id=1&vk_platform=mobile_iphone_messenger', ''), true);
+  assert.equal(isVkMobile('?vk_app_id=1&vk_platform=desktop_web', ''), false);
+  assert.equal(isVkMobile('?vk_app_id=1&vk_platform=desktop_app_messenger', ''), false);
+  assert.equal(isVkMobile('?vk_platform=iphone_external', ''), false);
+  assert.equal(isVkMobile('', ''), false);
 });

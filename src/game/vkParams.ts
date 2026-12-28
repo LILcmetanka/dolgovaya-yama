@@ -30,3 +30,12 @@ export function vkLanguage(search: string, hash: string): Lang | null {
   if (value.startsWith('en')) return 'en';
   return null;
 }
+
+/**
+ * Мобильная платформа ВК: приложение на Android, iPhone или iPad, мобильная версия сайта,
+ * мобильный Мессенджер. У них vk_platform начинается с mobile_.
+ */
+export function isVkMobile(search: string, hash: string): boolean {
+  const platform = (readParams(search, hash).get('vk_platform') ?? '').toLowerCase();
+  return platform.startsWith('mobile_');
+}
