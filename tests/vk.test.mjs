@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 const { isVkLaunch, vkLanguage, isVkMobile } = await import('../src/game/vkParams.ts');
+const { showInterstitialAd } = await import('../src/game/vk.ts');
 
 test('запуск ВК: vk_app_id в query или hash, обычная страница - нет', () => {
   assert.equal(isVkLaunch('?vk_app_id=123', ''), true);
@@ -31,4 +32,13 @@ test('мобильная платформа ВК: mobile_* - true, ПК и вн�
   assert.equal(isVkMobile('?vk_app_id=1&vk_platform=desktop_app_messenger', ''), false);
   assert.equal(isVkMobile('?vk_platform=iphone_external', ''), false);
   assert.equal(isVkMobile('', ''), false);
+});
+
+test('реклама вне ВК: showInterstitialAd сразу false и хуки не зовутся', async () => {
+  let paused = 0;
+  let resumed = 0;
+  const shown = await showInterstitialAd({ pause: () => paused++, resume: () => resumed++ });
+  assert.equal(shown, false);
+  assert.equal(paused, 0);
+  assert.equal(resumed, 0);
 });

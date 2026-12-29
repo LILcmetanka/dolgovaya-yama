@@ -34,6 +34,7 @@ import type { Grid } from '../rules';
 import { GAME_OVER_DEPTH, GOLD_TEXT, GREEN_TEXT, LAMP_OFF, LAMP_RED, UPGRADE_GROUP_ICONS } from '../theme';
 import { DEATH_LINES, DEATH_SCREEN_LINES, RESCUE_WIN_LINES, type TutorialLine } from '../tutorial';
 import { UPGRADE_SECOND_PRICE, memoryPickCount, roundDebtTickets, upgradeOffers, type Upgrade } from '../upgrades';
+import { showInterstitialAd } from '../vk';
 import { SaveScene } from './SaveScene';
 
 // Порядок событий, мс.
@@ -87,6 +88,8 @@ export abstract class CollectorScene extends SaveScene {
   // сценарий проверки читает эти поля.
   protected upgradeOfferList: Upgrade[] = [];
   protected upgradeSecondPhase = false; // бесплатное улучшение взято: теперь можно второе за билеты
+  protected adPaused = false; // реклама на экране - игра и звук стоят, но без экрана паузы
+  private adShownThisRun = false; // реклама ВК показана в этом забеге: не чаще раза за забег
 
   /** Новый забег: спасения нет, заморозок нет. */
   protected resetState(): void {
@@ -105,6 +108,7 @@ export abstract class CollectorScene extends SaveScene {
     this.endScreenCleanup = null;
     this.upgradeOfferList = [];
     this.upgradeSecondPhase = false;
+    this.adShownThisRun = false; // новый забег - своя одна реклама
   }
 
   /** В раунде спасения сердце в музыке бьётся быстрее всего. */
@@ -625,13 +629,16 @@ export abstract class CollectorScene extends SaveScene {
     this.screen.setCalmColor(LAMP_OFF); // огни вокруг экрана гаснут: забег кончен
     this.time.delayedCall(VICTORY_PAUSE, () => {
       this.collector.blackout(() => {
-        if (this.chipGoal >= CHIP_RECORD) {
-          this.collector.showRecord(this.earned, this.chipRecord, () => this.restartGame()); // 10 000 000 — дальше цели нет
-        } else {
-          this.endScreenCleanup = this.collector.showVictory(this.earned, this.chipRecord, () => this.restartGame(), () => this.continueRun());
-        }
-        this.time.delayedCall(RESTART_SPACE_DELAY, () => {
-          this.canRestartWithSpace = true; // Пробел — как на экране KABOOM, не сразу
+        // Реклама ВК: победа - тоже конец забега, экран уже погас, экрана победы ещё нет.
+        this.showRunEndAd(() => {
+          if (this.chipGoal >= CHIP_RECORD) {
+            this.collector.showRecord(this.earned, this.chipRecord, () => this.restartGame()); // 10 000 000 — дальше цели нет
+          } else {
+            this.endScreenCleanup = this.collector.showVictory(this.earned, this.chipRecord, () => this.restartGame(), () => this.continueRun());
+          }
+          this.time.delayedCall(RESTART_SPACE_DELAY, () => {
+            this.canRestartWithSpace = true; // Пробел — как на экране KABOOM, не сразу
+          });
         });
       });
     });
@@ -786,6 +793,39 @@ export abstract class CollectorScene extends SaveScene {
   }
 
   /**
+   * Реклама ВК в логической паузе конца забега: не чаще раза за забег, после того как экран погас,
+   * но до экрана смерти/победы. Пока ролик идёт, игра и звук стоят (pauseForAd/resumeAfterAd), после - next.
+   * Вне ВК showInterstitialAd сразу отдаёт false и next зовётся тут же.
+   */
+  private showRunEndAd(next: () => void): void {
+    if (this.adShownThisRun) {
+      next();
+      return;
+    }
+    this.adShownThisRun = true;
+    void showInterstitialAd({ pause: () => this.pauseForAd(), resume: () => this.resumeAfterAd() }).then(next);
+  }
+
+  /** Реклама на экране: игра и звук стоят, экрана паузы нет - ролик сам всё закрывает. */
+  protected pauseForAd(): void {
+    if (this.adPaused) return;
+    this.adPaused = true;
+    this.tweens.pauseAll();
+    this.time.paused = true;
+    this.sfx.setPaused(true);
+  }
+
+  /** Реклама закрылась: игра и звук идут дальше, если игрок не на паузе. */
+  protected resumeAfterAd(): void {
+    if (!this.adPaused) return;
+    this.adPaused = false;
+    if (this.isPaused) return; // игрок успел открыть паузу - её снимет он сам
+    this.tweens.resumeAll();
+    this.time.paused = false;
+    this.sfx.setPaused(false);
+  }
+
+  /**
    * Конец забега: на экране автомата KABOOM, потом автомат взрывается, всё темнеет, и на нём — экран DEATH.
    * Кнопки «ЗАНОВО» на нём нет (DONTLIKE п.7): дальше три улучшения, а если улучшать нечего — кнопка появляется.
    */
@@ -816,22 +856,26 @@ export abstract class CollectorScene extends SaveScene {
       this.time.delayedCall(KABOOM_AFTER_TIME, () => {
         this.collector.clearGoodLuck(); // KABOOM погас: под экраном DEATH не должно остаться старого мигающего заголовка
         this.collector.blackout(() => {
-          // Обычный конец забега — KABOOM на экране смерти. Обучение первой смерти — экран смерти без надписи:
-          // строки учат сами, а KABOOM вернётся, только если улучшать нечего (ниже).
-          this.collector.showDeath(() => this.restartGame(), firstDeathTexts ? null : 'KABOOM');
-          // Сначала — строки обучения первой смерти (если она ещё не показана), потом улучшения.
-          // После смерти — три улучшения (шаг 28). Память амулетов сюда больше не входит (шаг 38): она ждёт старта забега.
-          // Кнопки «ЗАНОВО» на экране смерти нет (DONTLIKE п.7): улучшения есть — новый забег начнёт выбор,
-          // улучшать нечего — показываем KABOOM и кнопку, иначе забег не начать.
-          // Пробел начинает забег только после этого: во время строк он не должен перескочить улучшения.
-          this.showDeathTutorial(() => {
-            if (!this.showUpgradeChoice()) {
-              // Улучшать нечего: KABOOM и «ЗАНОВО» встают сразу, без вспышки между текстами и списком.
-              if (firstDeathTexts) this.collector.showDeathTitle('KABOOM');
-              this.collector.showRestartButton();
-            }
-            this.time.delayedCall(RESTART_SPACE_DELAY, () => {
-              this.canRestartWithSpace = true;
+          // Реклама ВК - здесь и только здесь: экран уже погас, экрана смерти и улучшений ещё нет.
+          // Один раз за забег; вне ВК или без рекламы следующий шаг идёт сразу.
+          this.showRunEndAd(() => {
+            // Обычный конец забега — KABOOM на экране смерти. Обучение первой смерти — экран смерти без надписи:
+            // строки учат сами, а KABOOM вернётся, только если улучшать нечего (ниже).
+            this.collector.showDeath(() => this.restartGame(), firstDeathTexts ? null : 'KABOOM');
+            // Сначала — строки обучения первой смерти (если она ещё не показана), потом улучшения.
+            // После смерти — три улучшения (шаг 28). Память амулетов сюда больше не входит (шаг 38): она ждёт старта забега.
+            // Кнопки «ЗАНОВО» на экране смерти нет (DONTLIKE п.7): улучшения есть — новый забег начнёт выбор,
+            // улучшать нечего — показываем KABOOM и кнопку, иначе забег не начать.
+            // Пробел начинает забег только после этого: во время строк он не должен перескочить улучшения.
+            this.showDeathTutorial(() => {
+              if (!this.showUpgradeChoice()) {
+                // Улучшать нечего: KABOOM и «ЗАНОВО» встают сразу, без вспышки между текстами и списком.
+                if (firstDeathTexts) this.collector.showDeathTitle('KABOOM');
+                this.collector.showRestartButton();
+              }
+              this.time.delayedCall(RESTART_SPACE_DELAY, () => {
+                this.canRestartWithSpace = true;
+              });
             });
           });
         });
